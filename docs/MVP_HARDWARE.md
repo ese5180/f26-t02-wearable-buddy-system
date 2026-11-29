@@ -79,7 +79,7 @@ real tag events for the full checkoff. / 先单测马达，再用实板 SOS、�
 1. **Provision / 配置。** Verify `bg status` reports the intended device and `confirmed=1`. Configure each device's 2.4 GHz Wi-Fi and Memfault access with the [Fleet provisioning guide](en/FLEET_MANAGEMENT.md#2-install-and-provision) or [中文配置指南](zh/FLEET_MANAGEMENT.md). / 先核对设备和确认状态，再在基地为每台配置 Wi-Fi 和 Memfault。
 2. **Target / 定向发布。** Upload the role's `firmware/zephyr/zephyr.signed.bin` and matching ELF to Memfault. Tag IDs are compiled into the images. Give each tag image a distinct release version and target only the matching device using its cohort. / 标签 ID 写在镜像里，每枚标签使用独立发布版本和对应 cohort，避免更新后多枚标签变成同一个 ID。
 3. **Install / 更新。** For C01, disconnect the Web BLE session before requesting `bg_wifi check`. The current firmware defers the download while a BLE client is connected. Wait for Wi-Fi OTA progress and reboot. / C01 先断开网页 BLE，再用 `bg_wifi check` 触发检查，看下载进度和重启。
-4. **Verify / 验证。** Check the new version, device ID and `confirmed=1` via `bg status` and check the updated version in Memfault. Reconnect the Web client on C01 after confirmation. / 核对新版、设备 ID 与确认状态，再连回网页。
+4. **Verify / 验证。** Check the new version, device ID and `confirmed=1` via `bg status` and check the updated version in Memfault. Reconnect the Web client on C01 after confirmation using its existing bond. See [C01 connection recovery](WEB_ROLL_CALL.md#c01-connect-and-recover-1620). / 核对新版、设备 ID 与确认状态，再连回网页。
 
 ## T01 GPS follow-up / T01 GPS 接手顺序
 

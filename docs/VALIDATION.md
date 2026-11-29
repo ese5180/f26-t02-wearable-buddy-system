@@ -1,6 +1,15 @@
 # Bench validation / 实板验证摘要
 
 
+## C01 BLE reconnect and recovery, 2026-11-29
+
+C01 `1.6.20` built and verified with the Team 2 public key. After a backed-up
+secondary-slot USB trial from `1.6.19`, the board reported `confirmed=1`,
+`maintenance=0` and `advertising=1`. A USB status read showed both of the
+previously stored bonds (`bonds=2`) and the configured Wi-Fi profile. The
+new capacity is four bonds. The encrypted Web subscription and SYNC are
+separate from BLE connection status. See the [recovery instructions](WEB_ROLL_CALL.md#c01-connect-and-recover-1620).
+
 ## C01 alert and haptics, 2026-11-29
 
 C01 and tag regression builds signed and verified with the Team 2 public key.

@@ -143,7 +143,7 @@ def main():
         f'CONFIG_BUDDYGUARD_HAPTICS={"y" if args.haptics else "n"}\n')
     if role == 'counselor':
         with config.open('a') as stream:
-            stream.write('CONFIG_SETTINGS_NVS=y\nCONFIG_BT_MAX_PAIRED=2\n'
+            stream.write('CONFIG_SETTINGS_NVS=y\nCONFIG_BT_MAX_PAIRED=4\n'
                          'CONFIG_MCUMGR_TRANSPORT_BT_PERM_RW_ENCRYPT=y\n')
             if args.wifi:
                 # Pairing adds P-256 while HTTPS also needs P-384. Use the complete

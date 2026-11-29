@@ -57,3 +57,37 @@ first Missing, C01 queries LoRa reachability and, if the tag answers,
 requests its position. The motor runs locally in all three alert cases.
 Firmware provides the new messages. The external Web client needs to
 decode them and connect its controls.
+
+
+## C01 connect and recover (1.6.20)
+
+C01 boots with the Web service advertising. The Wi-Fi build keeps its BLE
+service layout stable during OTA. Normal signed updates and restarts retain
+the existing Bluetooth bonds and Wi-Fi profile in NVS.
+
+1. Use Pair for a new browser/device grant. On an existing grant, use the
+   previously selected BG-C01 device and retry its GATT connection. Release the
+   old tab or client first. C01 accepts one BLE connection at a time.
+2. Discover Service / Control / Event, attach the Event listener, and await
+   `startNotifications()`. Control writes and the Event subscription require
+   encryption. Allow the system pairing prompt when it is shown.
+3. Write SYNC and wait for kind 4 before enabling the live dashboard. On
+   disconnect, remove stale listeners and repeat discovery, subscription and
+   SYNC. Send the last boot/event IDs to recover available history. Log which
+   step failed before suggesting that a user forget the device.
+
+Open the USB shell on C01 for these checks:
+
+| Command or log | Meaning |
+| --- | --- |
+| `bg_ble status` | Current connection, security level, saved bond count and advertising state. Security 2 or higher indicates encryption. |
+| `bg_ble disconnect` | Releases the current BLE client so C01 can advertise again. |
+| `bg_ble forget all` | With the client disconnected, removes the saved Bluetooth bonds only. Existing browser hosts must pair again. |
+| `BLE security ready` / `BLE security failed` | Distinguishes BLE encryption from an established but unsecured link. Error 2 means the PIN/key is missing. |
+| `Web Control rejected` / `App SYNC queued` | Identifies an invalid frame, a missing Event subscription, or an accepted sync. |
+
+If a stale bond or a missing key prevents encryption, first disconnect, then
+remove the bond on C01 and forget BG-C01 in the host OS Bluetooth settings if
+listed. Use one browser tab to pair again. A successful recovery reaches
+encrypted BLE and `SYNC_DONE`. Use `bg status` to confirm the running image
+after OTA. Routine updates keep the existing bonds.

@@ -170,6 +170,7 @@ config BUDDYGUARD_CONFIRM_AFTER_SECONDS
 config BUDDYGUARD_MAINTENANCE_SECONDS
 	int "Initial laboratory BLE maintenance window"
 	range 0 600
+	default 0 if BUDDYGUARD_APP_BLE
 	default 300
 
 config BUDDYGUARD_FAULT_ON_BOOT

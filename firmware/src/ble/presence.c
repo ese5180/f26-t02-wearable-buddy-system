@@ -97,10 +97,25 @@ static void on_recycled(void)
 	}
 }
 
+#if defined(CONFIG_BUDDYGUARD_APP_BLE)
+static void on_security_changed(struct bt_conn *conn, bt_security_t level, enum bt_security_err error)
+{
+	ARG_UNUSED(conn);
+	if (error != BT_SECURITY_ERR_SUCCESS) {
+		LOG_WRN("BLE security failed: level=%u error=%u", level, error);
+	} else {
+		LOG_INF("BLE security ready: level=%u", level);
+	}
+}
+#endif
+
 BT_CONN_CB_DEFINE(connection_callbacks) = {
 	.connected = on_connected,
 	.disconnected = on_disconnected,
 	.recycled = on_recycled,
+#if defined(CONFIG_BUDDYGUARD_APP_BLE)
+	.security_changed = on_security_changed,
+#endif
 };
 
 static int update_advertising(void)
@@ -117,14 +132,16 @@ static int update_advertising(void)
 		return 0;
 	}
 #if defined(CONFIG_BUDDYGUARD_APP_BLE)
-	if (smp_registered != maintenance) {
-		int rc = maintenance ? smp_bt_register() : smp_bt_unregister();
+	/* Wi-Fi builds keep the app's GATT layout stable through Wi-Fi maintenance. */
+	bool enable_smp = maintenance && !IS_ENABLED(CONFIG_BUDDYGUARD_WIFI);
+	if (smp_registered != enable_smp) {
+		int rc = enable_smp ? smp_bt_register() : smp_bt_unregister();
 		if (rc) {
 			return rc;
 		}
-		smp_registered = maintenance;
+		smp_registered = enable_smp;
 	}
-	if (maintenance) {
+	if (enable_smp) {
 		response = maintenance_sd;
 		response_len = ARRAY_SIZE(maintenance_sd);
 	}

@@ -286,15 +286,18 @@ static ssize_t control_write(struct bt_conn *conn, const struct bt_gatt_attr *at
 		return BT_GATT_ERR(BT_ATT_ERR_INVALID_OFFSET);
 	}
 	if (len != CONTROL_SIZE) {
+		LOG_WRN("Web Control rejected: length=%u, expected=%u", len, CONTROL_SIZE);
 		return BT_GATT_ERR(BT_ATT_ERR_INVALID_ATTRIBUTE_LEN);
 	}
 	const uint8_t *data = buf;
 	uint32_t request = sys_get_le32(data + 4);
 	if (data[0] != VERSION || data[1] < SYNC || data[1] > ALERT_RESOLVE ||
 	    !request || data[3] != 0 || (data[1] != GATHER && data[2] != 0)) {
+		LOG_WRN("Web Control rejected: invalid frame (op=%u)", data[1]);
 		return BT_GATT_ERR(BT_ATT_ERR_VALUE_NOT_ALLOWED);
 	}
 	if (!bt_gatt_is_subscribed(conn, EVENT_ATTR, BT_GATT_CCC_INDICATE)) {
+		LOG_WRN("Web Control rejected: subscribe to Event first (op=%u)", data[1]);
 		return BT_GATT_ERR(BT_ATT_ERR_CCC_IMPROPER_CONF);
 	}
 
