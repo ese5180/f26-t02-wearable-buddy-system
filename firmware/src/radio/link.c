@@ -8,6 +8,7 @@
 #include <zephyr/sys/atomic.h>
 #include <zephyr/sys/byteorder.h>
 #include "app_ble.h"
+#include "alert_cue.h"
 #include "gnss.h"
 #include "radio_link.h"
 #include "radio_driver.h"
@@ -19,19 +20,26 @@
 
 LOG_MODULE_REGISTER(bg_lora, LOG_LEVEL_INF);
 
-struct request { uint32_t app_request; uint8_t type; uint8_t tag; };
+struct request { uint32_t app_request; uint8_t type, tag, source; };
+/* During a missing investigation QUERY is followed by a direct LOCATE. */
+static struct request missing_locate;
 K_MSGQ_DEFINE(requests, sizeof(struct request), 8, 1);
 K_MSGQ_DEFINE(urgent_alerts, sizeof(struct request), 8, 1);
+K_MSGQ_DEFINE(missing_queries, sizeof(struct request), BG_MAX_TAGS * 2, 1);
 K_SEM_DEFINE(radio_started, 0, 1);
 static uint16_t next_sequence, boot_session;
 static struct {
+	int64_t deadline;
+	uint32_t alert_id;
 	uint16_t sequence, session;
-	bool pending;
+	uint8_t source;
 } incident[BG_MAX_TAGS + 1];
 static uint16_t incident_sequence;
 static int64_t incident_send_at;
 static struct bg_radio_exchange exchange;
 static uint32_t app_request;
+static uint8_t request_source;
+static uint32_t roll_call_request;
 static struct bg_radio_history history;
 static bool reply_pending;
 static uint16_t reply_sequence;
@@ -63,6 +71,29 @@ static void begin(uint8_t *frame, uint32_t now)
 		80 + frame[4] * 17 + (seq % 7) * 25);
 }
 
+static void finish_location(const struct bg_position_frame *position, uint8_t source, uint32_t related)
+{
+	bool has_fix = position->age_s != BG_POSITION_NO_FIX;
+	if (has_fix) {
+		bg_app_position(position->tag, position->latitude_e7, position->longitude_e7, position->age_s);
+	}
+	bg_app_position_status(position->tag, source, related,
+			       has_fix ? BG_APP_FIX_FRESH : BG_APP_FIX_NONE);
+}
+
+static void report_timeout(const uint8_t *frame)
+{
+	uint8_t tag = frame[4];
+	if (frame[3] == BG_RADIO_GATHER) {
+		bg_app_gather_done(tag, app_request, BG_APP_NO_ACK);
+	} else if (frame[3] == BG_RADIO_LOCATE) {
+		bg_app_position_status(tag, request_source, app_request, BG_APP_FIX_NO_REPLY);
+	} else if (frame[3] == BG_RADIO_QUERY && request_source == BG_ALERT_MISSING) {
+		bg_app_reachability(tag, app_request, BG_APP_REACH_NO_REPLY);
+		bg_app_position_status(tag, request_source, app_request, BG_APP_FIX_NO_REPLY);
+	}
+}
+
 static void transmit_due(uint32_t now)
 {
 	enum bg_radio_exchange_action action = bg_radio_exchange_next(&exchange, now);
@@ -75,7 +106,7 @@ static void transmit_due(uint32_t now)
 		atomic_inc(&counters[TX_EXHAUSTED]);
 		LOG_WRN("Delivery unconfirmed tag=T%02u type=%u seq=%u after %u attempts",
 			frame[4], frame[3], seq, exchange.attempts);
-		bg_app_gather_done(frame[4], app_request, BG_APP_NO_ACK);
+		report_timeout(frame);
 		app_request = 0;
 		return;
 	}
@@ -158,17 +189,15 @@ static void receive_incident_position(const uint8_t *frame, size_t size)
 		return;
 	}
 	uint8_t tag = position.tag;
-	if (!incident[tag].pending || incident[tag].sequence != position.sequence ||
+	if (!incident[tag].deadline || incident[tag].sequence != position.sequence ||
 	    incident[tag].session != position.session) {
 		return;
 	}
-	incident[tag].pending = false;
+	incident[tag].deadline = 0;
 	atomic_inc(&counters[RX_VALID]);
 	LOG_INF("INCIDENT position tag=T%02u seq=%u fix=%u", tag, position.sequence,
 		position.age_s != BG_POSITION_NO_FIX);
-	if (position.age_s != BG_POSITION_NO_FIX) {
-		bg_app_position(tag, position.latitude_e7, position.longitude_e7, position.age_s);
-	}
+	finish_location(&position, incident[tag].source, incident[tag].alert_id);
 }
 
 static void receive_position(const uint8_t *frame, size_t size)
@@ -180,11 +209,10 @@ static void receive_position(const uint8_t *frame, size_t size)
 	}
 	atomic_inc(&counters[TX_COMPLETED]);
 	atomic_inc(&counters[RX_VALID]);
-	bool has_fix = position.age_s != BG_POSITION_NO_FIX;
-	LOG_INF("LOCATE complete tag=T%02u seq=%u fix=%u", position.tag, position.sequence, has_fix);
-	if (has_fix) {
-		bg_app_position(position.tag, position.latitude_e7, position.longitude_e7, position.age_s);
-	}
+	LOG_INF("LOCATE complete tag=T%02u seq=%u fix=%u", position.tag, position.sequence,
+		position.age_s != BG_POSITION_NO_FIX);
+	finish_location(&position, request_source, app_request);
+	app_request = 0;
 }
 
 static void dispatch(uint8_t *frame, int16_t rssi, int8_t snr)
@@ -201,7 +229,13 @@ static void dispatch(uint8_t *frame, int16_t rssi, int8_t snr)
 			/* Allow the peer to switch its radio back to RX after its ACK. */
 			incident_send_at = k_uptime_get() + 100;
 		}
-		bg_app_gather_done(tag, app_request, BG_APP_STARTED);
+		if (exchange.frame[3] == BG_RADIO_QUERY && request_source == BG_ALERT_MISSING) {
+			bg_app_reachability(tag, app_request, BG_APP_REACH_REPLY);
+			missing_locate = (struct request){.tag = tag, .type = BG_RADIO_LOCATE,
+				.source = BG_ALERT_MISSING, .app_request = app_request};
+		} else if (exchange.frame[3] == BG_RADIO_GATHER) {
+			bg_app_gather_done(tag, app_request, BG_APP_STARTED);
+		}
 		app_request = 0;
 		LOG_INF("%s tag=T%02u type=%u seq=%u attempt=%u rssi=%d snr=%d",
 			exchange.frame[3] == BG_RADIO_QUERY ? "QUERY complete" :
@@ -219,19 +253,23 @@ static void dispatch(uint8_t *frame, int16_t rssi, int8_t snr)
 		}
 		bool duplicate = bg_radio_history_seen(&history, frame);
 		if (!duplicate) {
-			if (bg_radio_is_alert(type)) {
-				incident[tag].sequence = seq;
-				incident[tag].session = sys_get_le16(frame + 10);
-				incident[tag].pending = true;
-			}
 			LOG_INF("RX tag=T%02u type=%u seq=%u rssi=%d snr=%d motion=%s battery=unavailable",
 				tag, type, seq, rssi, snr, bg_motion_name(frame[8]));
-			if (type == BG_RADIO_SOS) {
-				LOG_WRN("ACTION: counselor check tag T%02u, SOS received", tag);
-				bg_app_sos(tag);
-			} else if (type == BG_RADIO_POSSIBLE_FALL) {
-				LOG_WRN("ACTION: counselor check tag T%02u, POSSIBLE FALL received", tag);
-				bg_app_possible_fall(tag);
+			if (bg_radio_is_alert(type)) {
+				enum bg_alert_cause cause = type == BG_RADIO_SOS ? BG_ALERT_SOS : BG_ALERT_FALL;
+				LOG_WRN("ACTION: counselor check tag T%02u, %s received", tag,
+					cause == BG_ALERT_SOS ? "SOS" : "POSSIBLE FALL");
+				if (incident[tag].deadline) {
+					bg_app_position_status(tag, incident[tag].source,
+						incident[tag].alert_id, BG_APP_FIX_NO_REPLY);
+				}
+				incident[tag].alert_id = bg_app_alert(tag, cause);
+				incident[tag].source = cause;
+				incident[tag].sequence = seq;
+				incident[tag].session = sys_get_le16(frame + 10);
+				incident[tag].deadline = k_uptime_get() + 4500;
+				bg_alert_cue(tag, cause);
+				bg_app_position_status(tag, cause, incident[tag].alert_id, BG_APP_FIX_WAITING);
 			}
 		} else {
 			atomic_inc(&counters[RX_DUPLICATES]);
@@ -261,6 +299,29 @@ static void dispatch(uint8_t *frame, int16_t rssi, int8_t snr)
 	}
 }
 
+static void expire_incident_positions(int64_t now)
+{
+	for (uint8_t tag = 1; tag <= BG_MAX_TAGS; ++tag) {
+		if (incident[tag].deadline && now >= incident[tag].deadline) {
+			incident[tag].deadline = 0;
+			bg_app_position_status(tag, incident[tag].source,
+					       incident[tag].alert_id, BG_APP_FIX_NO_REPLY);
+		}
+	}
+}
+
+static void begin_request(const struct request *r, uint32_t now)
+{
+	uint8_t frame[BG_RADIO_FRAME_SIZE];
+	make_frame(frame, r->type, r->tag, ++next_sequence);
+	app_request = r->app_request;
+	request_source = r->source;
+	if (r->type == BG_RADIO_LOCATE && r->source == BG_APP_ROLL_CALL) {
+		bg_app_position_status(r->tag, r->source, r->app_request, BG_APP_FIX_WAITING);
+	}
+	begin(frame, now);
+}
+
 static void worker(void *a, void *b, void *c)
 {
 	ARG_UNUSED(a); ARG_UNUSED(b); ARG_UNUSED(c);
@@ -271,8 +332,12 @@ static void worker(void *a, void *b, void *c)
 	uint32_t next_status = (uint32_t)k_uptime_get() + 3000;
 	uint8_t locate_mask = 0;
 	for (;;) {
-		uint32_t now = (uint32_t)k_uptime_get();
+		int64_t uptime = k_uptime_get();
+		uint32_t now = (uint32_t)uptime;
 		uint8_t frame[BG_INCIDENT_POSITION_FRAME_SIZE];
+		if (IS_ENABLED(CONFIG_BUDDYGUARD_COUNSELOR)) {
+			expire_incident_positions(uptime);
+		}
 		struct request req;
 		if (exchange.active && exchange.frame[3] == BG_RADIO_STATUS &&
 		    k_msgq_num_used_get(&urgent_alerts) != 0) {
@@ -282,30 +347,40 @@ static void worker(void *a, void *b, void *c)
 			send_incident_position();
 		}
 		if (!exchange.active && !incident_send_at) {
-			bool has_request = !locate_mask &&
-				(k_msgq_get(&urgent_alerts, &req, K_NO_WAIT) == 0 ||
-				 k_msgq_get(&requests, &req, K_NO_WAIT) == 0);
-			if (has_request && req.type == BG_RADIO_LOCATE) {
-				locate_mask = req.tag;
-			}
-			if (locate_mask) {
-				uint8_t tag = find_lsb_set(locate_mask) - 1;
-				locate_mask &= ~BIT(tag);
-				make_frame(frame, BG_RADIO_LOCATE, tag, ++next_sequence);
-				begin(frame, now);
-			} else if (has_request) {
-				make_frame(frame, req.type, req.tag, ++next_sequence);
-				app_request = req.app_request;
-				begin(frame, now);
-			} else if (reply_pending) {
-				make_frame(frame, BG_RADIO_REPLY, CONFIG_BUDDYGUARD_TAG_ID, reply_sequence);
-				reply_pending = false;
-				begin(frame, now);
-			} else if (!IS_ENABLED(CONFIG_BUDDYGUARD_COUNSELOR) &&
-				(int32_t)(now - next_status) >= 0) {
-				make_frame(frame, BG_RADIO_STATUS, CONFIG_BUDDYGUARD_TAG_ID, ++next_sequence);
-				begin(frame, now);
-				next_status = now + 10000;
+			struct request next;
+			if (missing_locate.type) {
+				next = missing_locate;
+				missing_locate.type = 0;
+				begin_request(&next, now);
+			} else if (k_msgq_get(&missing_queries, &next, K_NO_WAIT) == 0) {
+				begin_request(&next, now);
+			} else {
+				bool has_request = !locate_mask &&
+					(k_msgq_get(&urgent_alerts, &req, K_NO_WAIT) == 0 ||
+					 k_msgq_get(&requests, &req, K_NO_WAIT) == 0);
+				/* In the queue, LOCATE stores the roll-call roster as a bit mask. */
+				if (has_request && req.type == BG_RADIO_LOCATE) {
+					locate_mask = req.tag;
+					roll_call_request = req.app_request;
+				}
+				if (locate_mask) {
+					uint8_t tag = find_lsb_set(locate_mask) - 1;
+					locate_mask &= ~BIT(tag);
+					next = (struct request){.tag = tag, .type = BG_RADIO_LOCATE,
+						.source = BG_APP_ROLL_CALL, .app_request = roll_call_request};
+					begin_request(&next, now);
+				} else if (has_request) {
+					begin_request(&req, now);
+				} else if (reply_pending) {
+					make_frame(frame, BG_RADIO_REPLY, CONFIG_BUDDYGUARD_TAG_ID, reply_sequence);
+					reply_pending = false;
+					begin(frame, now);
+				} else if (!IS_ENABLED(CONFIG_BUDDYGUARD_COUNSELOR) &&
+					(int32_t)(now - next_status) >= 0) {
+					make_frame(frame, BG_RADIO_STATUS, CONFIG_BUDDYGUARD_TAG_ID, ++next_sequence);
+					begin(frame, now);
+					next_status = now + 10000;
+				}
 			}
 		}
 		transmit_due(now);
@@ -338,16 +413,25 @@ int bg_radio_init(void)
 	return rc;
 }
 
-static int enqueue(uint8_t type, uint8_t tag, uint32_t request_id)
+static int enqueue_request(struct request req)
 {
-	struct request req = {.app_request = request_id, .type = type, .tag = tag};
-	struct k_msgq *queue = bg_radio_is_alert(type) ? &urgent_alerts : &requests;
+	struct k_msgq *queue = &requests;
+	if (bg_radio_is_alert(req.type)) {
+		queue = &urgent_alerts;
+	} else if (req.source == BG_ALERT_MISSING) {
+		queue = &missing_queries;
+	}
 	int rc = k_msgq_put(queue, &req, K_NO_WAIT);
 	if (rc) {
 		atomic_inc(&counters[QUEUE_DROPS]);
-		LOG_WRN("Radio command queue full: type=%u tag=T%02u", type, tag);
+		LOG_WRN("Radio command queue full: type=%u tag=T%02u", req.type, req.tag);
 	}
 	return rc;
+}
+
+static int enqueue(uint8_t type, uint8_t tag, uint32_t request_id)
+{
+	return enqueue_request((struct request){.app_request = request_id, .type = type, .tag = tag});
 }
 
 int bg_radio_possible_fall(void)
@@ -375,6 +459,23 @@ int bg_radio_query(uint8_t tag)
 	return enqueue_counselor_request(BG_RADIO_QUERY, tag, 0);
 }
 
+int bg_radio_find_missing(uint8_t tag, uint32_t alert_id)
+{
+	if (!IS_ENABLED(CONFIG_BUDDYGUARD_COUNSELOR) || !tag || tag > BG_MAX_TAGS) {
+		return -EINVAL;
+	}
+	LOG_INF("MISSING investigation tag=T%02u alert=%u", tag, alert_id);
+	bg_app_reachability(tag, alert_id, BG_APP_REACH_WAITING);
+	bg_app_position_status(tag, BG_ALERT_MISSING, alert_id, BG_APP_FIX_WAITING);
+	int rc = enqueue_request((struct request){.type = BG_RADIO_QUERY, .tag = tag,
+		.source = BG_ALERT_MISSING, .app_request = alert_id});
+	if (rc) {
+		bg_app_reachability(tag, alert_id, BG_APP_REACH_NO_REPLY);
+		bg_app_position_status(tag, BG_ALERT_MISSING, alert_id, BG_APP_FIX_NO_REPLY);
+	}
+	return rc;
+}
+
 int bg_radio_gather(uint8_t tag)
 {
 	return enqueue_counselor_request(BG_RADIO_GATHER, tag, 0);
@@ -387,11 +488,16 @@ int bg_radio_gather_for_app(uint8_t tag, uint32_t request)
 
 int bg_radio_locate_group(void)
 {
+	return bg_radio_locate_group_for_app(0);
+}
+
+int bg_radio_locate_group_for_app(uint32_t request)
+{
 	uint32_t tags = bg_roster_known_mask();
 	if (!IS_ENABLED(CONFIG_BUDDYGUARD_COUNSELOR) || !tags) {
 		return -ENOENT;
 	}
-	return enqueue(BG_RADIO_LOCATE, (uint8_t)tags, 0);
+	return enqueue(BG_RADIO_LOCATE, (uint8_t)tags, request);
 }
 
 struct bg_radio_stats bg_radio_get_stats(void)

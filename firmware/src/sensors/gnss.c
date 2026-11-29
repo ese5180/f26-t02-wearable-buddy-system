@@ -7,7 +7,6 @@
 #include <zephyr/kernel.h>
 #include "l76k.h"
 
-#define FIX_STALE_MS 3000
 
 K_MUTEX_DEFINE(status_lock);
 K_THREAD_STACK_DEFINE(gnss_stack, 1536);
@@ -149,7 +148,7 @@ struct bg_gnss_status bg_gnss_status(void)
 	const int64_t now = k_uptime_get();
 	struct bg_gnss_status status = {
 		.enabled = true,
-		.fix = now - last_fix_ms < FIX_STALE_MS ? latest_fix : BG_GNSS_FIX_UNKNOWN,
+		.fix = now - last_fix_ms < BG_GNSS_FIX_STALE_MS ? latest_fix : BG_GNSS_FIX_UNKNOWN,
 		.bytes = stats.bytes,
 		.valid_sentences = valid_sentences,
 		.invalid_sentences = stats.invalid_sentences,
@@ -165,7 +164,7 @@ bool bg_gnss_position(int32_t *lat_e7, int32_t *lon_e7, uint8_t *age_s)
 {
 	k_mutex_lock(&status_lock, K_FOREVER);
 	int64_t age_ms = k_uptime_get() - position_ms;
-	bool fresh = position_ms >= 0 && age_ms < FIX_STALE_MS &&
+	bool fresh = position_ms >= 0 && age_ms < BG_GNSS_FIX_STALE_MS &&
 		     latest_fix == BG_GNSS_FIX_REPORTED;
 	if (fresh) {
 		*lat_e7 = latitude_e7;

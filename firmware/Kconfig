@@ -57,8 +57,8 @@ config BUDDYGUARD_TAG_POSITION
 	depends on BUDDYGUARD_GNSS && !BUDDYGUARD_COUNSELOR
 
 config BUDDYGUARD_HAPTICS
-	bool "Optional DRV2605L and ERM motor on the tag I2C bus"
-	depends on !BUDDYGUARD_COUNSELOR && DT_HAS_TI_DRV2605_ENABLED
+	bool "Optional DRV2605L and ERM motor on the board I2C bus"
+	depends on DT_HAS_TI_DRV2605_ENABLED
 	select HAPTICS
 	help
 	  Use the Zephyr DRV2605 driver for the finite bench vibration effect.

@@ -17,6 +17,7 @@ endif()
 target_sources(app PRIVATE
   src/main.c
   src/actuators/haptics.c
+  src/actuators/alert_cue.c
   src/ble/presence.c
   src/console/commands.c
   src/input/user_button.c

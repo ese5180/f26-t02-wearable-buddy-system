@@ -9,6 +9,9 @@ Team 02 · Jet2Holiday · XIAO ESP32S3 + Wio-SX1262 B2B
 | T01, `1.6.16` | L76K acquired an outdoor fix and T01 replied to one LoRa location request with a valid position. LSM6DSO motion, button SOS and GATHER short vibration were verified on the bench. / 实测户外定位、点名坐标回传、IMU 动静状态、按键 SOS 和集合短振。 | Repeat GPS cold starts and test the enclosed, battery-powered tag. / 复测 GPS 冷启动、装壳和电池供电。 |
 | C01, `1.6.16` | GATT `SYNC`, one-tag LoRa roll call and forwarding `TAG_POSITION` to the live Web client were verified. C01 also reported its own GPS fix and uploaded telemetry to Memfault. / 实测 BLE 同步、单标签点名、网页位置更新、C01 自身定位和云端遥测。 | Three-tag roll call and signed Wi-Fi OTA regression on the final build. / 三标签联测及最终固件的 Wi-Fi 签名更新回归。 |
 
+C01 `1.6.19` was also signed, confirmed, and tested with the attached motor.
+See the [single-board results](VALIDATION.md#c01-alert-and-haptics-2026-11-29).
+
 Tags broadcast BLE presence. SOS, queries, GATHER and on-demand GPS use LoRa P2P. The browser sends commands and receives events over a direct BLE connection to C01. Both roles use Wi-Fi at base for Memfault diagnostics and signed OTA. See the [Web roll-call contract](WEB_ROLL_CALL.md).
 
 标签用 BLE 广播心跳。SOS、状态查询、集合和点名位置走 LoRa。网页直接通过 BLE 与 C01 收发，两种设备都在基地用 Wi-Fi 做设备管理和签名 OTA。
@@ -18,7 +21,7 @@ Tags broadcast BLE presence. SOS, queries, GATHER and on-demand GPS use LoRa P2P
 | Module / 模块 | Connection / 接线 |
 | --- | --- |
 | Wio-SX1262 | Seat the underside B2B connector and fit the 915 MHz antenna. Wio USER is active-low GPIO21 and shares the XIAO user LED pin. / 压紧背面 B2B 接头、接 915 MHz 天线。USER 与 XIAO 指示灯共用 GPIO21。 |
-| LSM6DSO + DRV2605L on T01 | Share `D4/SDA`, `D5/SCL`, 3.3 V and GND. IMU `0x6B` (alternate `0x6A`), driver `0x5A`. Motor leads go across driver `OUT+` and `OUT-`. / 两块板可以共用 I²C。马达两线接驱动板输出。 |
+| LSM6DSO on tags, DRV2605L on either role | Share `D4/SDA`, `D5/SCL`, 3.3 V and GND. IMU `0x6B` (alternate `0x6A`), driver `0x5A`. Motor leads go across driver `OUT+` and `OUT-`. / 两块板可以共用 I²C。马达两线接驱动板输出。 |
 | L76K on either role | For new assembly, use only GPS `TX` → XIAO `D7/GPIO44`, `3V3` → `3V3` and `GND` → `GND`. Leave GPS `RX`, `WUP` and `RST` open. / 新装板优先用这三根线。 |
 
 GPIO21 is assigned to the button in this build. If using MCUboot UART recovery, disconnect GPS TX before attaching the USB-to-TTL adapter's TX to D7. / GPIO21 由按键占用。做 MCUboot UART 恢复时，先断开 GPS TX，再接 USB 转 TTL 的 TX。
@@ -38,7 +41,7 @@ git switch codex/mvp-firmware-handoff
 
 "$BG_WS/.venv/bin/python" scripts/build.py --workspace "$BG_WS" --key "$BG_KEY" \
   --build-dir "$BG_WS/build-bg-counselor-rollcall" --role counselor \
-  --gnss --wifi --version "$BG_C01_VERSION"
+  --gnss --haptics --wifi --version "$BG_C01_VERSION"
 
 .venv/bin/python -m serial.tools.list_ports -v
 ```
@@ -62,6 +65,14 @@ T02、T03 使用独立构建目录和各自 ID。新板先经 USB 安装签名�
 # Roll call, with the counselor serial monitor closed:
 .venv/bin/python tools/bg_serial.py --port "$COUNSELOR_PORT" command bg locate
 ```
+
+## C01 motor test / 辅导员马达台架测试
+
+With C01 built using `--haptics`, use `bg vibrate` for one direct
+pulse. Commands `bg cue sos`, `bg cue fall` and `bg cue missing`
+exercise the three inputs to the local motor worker without generating
+LoRa or Web events. Confirm one pulse per queued input. Then repeat with
+real tag events for the full checkoff. / 先单测马达，再用实板 SOS、摔倒和丢签到验收整条链路。
 
 ## Wi-Fi OTA / 基地更新
 

@@ -9,6 +9,7 @@
 #include <zephyr/random/random.h>
 #include <zephyr/sys/byteorder.h>
 #include "app_ble.h"
+#include "gnss.h"
 #include "radio_link.h"
 #include "roster.h"
 #include "wire.h"
@@ -16,8 +17,10 @@
 LOG_MODULE_REGISTER(bg_app, LOG_LEVEL_INF);
 
 enum { VERSION = 1, CONTROL_SIZE = 16, EVENT_SIZE = 20 };
-enum { SYNC = 1, GATHER = 2, ROLL_CALL = 3 };
-enum { TAG_STATE = 1, SOS, GATHER_RESULT, SYNC_DONE, TAG_POSITION, POSSIBLE_FALL = 6 };
+enum { SYNC = 1, GATHER, ROLL_CALL, ALERT_SEEN, ALERT_RESOLVE };
+enum { TAG_STATE = 1, SOS, GATHER_RESULT, SYNC_DONE, TAG_POSITION, POSSIBLE_FALL,
+	POSITION_STATUS, REACHABILITY, ALERT_STATE };
+enum { ALERT_RECEIVED = 0, ALERT_VIEWED, ALERT_RESOLVED };
 
 struct event {
 	int64_t time_ms;
@@ -29,6 +32,11 @@ struct event {
 
 static struct event history[32], outbox[64], gather_cache[8];
 static struct event positions[BG_MAX_TAGS + 1];
+static struct {
+	struct event alert;
+	struct event state;
+} open_alerts[12];
+static bool open_alerts_overflow;
 static uint8_t tag_state[BG_MAX_TAGS + 1];
 static uint32_t boot_id, newest_id, pending_request;
 static uint32_t roll_calls[8];
@@ -87,7 +95,7 @@ static void encode_event(const struct event *e)
 
 	if (e->kind == TAG_POSITION) {
 		value = MIN(e->value + elapsed_ms(e->time_ms, now) / 1000, 255);
-	} else if (e->kind != SYNC_DONE) {
+	} else if (e->kind != SYNC_DONE && e->kind != POSITION_STATUS) {
 		data = elapsed_ms(e->time_ms, now);
 	}
 	payload[0] = VERSION;
@@ -180,8 +188,22 @@ static void sync_client(uint32_t request, uint32_t last_boot, uint32_t last_id)
 			start = last_id + 1;
 		}
 	}
+	for (size_t i = 0; i < ARRAY_SIZE(open_alerts); ++i) {
+		if (!open_alerts[i].alert.id) {
+			continue;
+		}
+		if (open_alerts[i].alert.id < start) {
+			queue_event(open_alerts[i].alert);
+		}
+		if (open_alerts[i].state.id && open_alerts[i].state.id < start) {
+			queue_event(open_alerts[i].state);
+		}
+	}
 	for (uint32_t id = start; id <= newest_id; ++id) {
 		queue_event(history[(id - 1) % ARRAY_SIZE(history)]);
+	}
+	if (result == 0 && open_alerts_overflow) {
+		result = 1;
 	}
 	queue_snapshots(request, true);
 	queue_event((struct event){
@@ -225,6 +247,36 @@ static void gather_request(uint8_t tag, uint32_t request)
 	});
 }
 
+static bool update_alert(uint32_t alert_id, uint32_t alert_boot, uint8_t state)
+{
+	if (!alert_id || alert_boot != boot_id) {
+		return false;
+	}
+	for (size_t i = 0; i < ARRAY_SIZE(open_alerts); ++i) {
+		if (open_alerts[i].alert.id == alert_id) {
+			if (open_alerts[i].state.value == state) {
+				return true;
+			}
+			struct event update = {.kind = ALERT_STATE, .tag = open_alerts[i].alert.tag,
+				.request = alert_id, .value = state, .time_ms = k_uptime_get()};
+			record_event(&update);
+			open_alerts[i].state = update;
+			if (state == ALERT_RESOLVED) {
+				open_alerts[i].alert.id = 0;
+			}
+			return true;
+		}
+	}
+	/* Allow a repeated Resolve for a recent alert without recording it twice. */
+	for (size_t i = 0; i < ARRAY_SIZE(history); ++i) {
+		if (history[i].kind == ALERT_STATE && history[i].request == alert_id &&
+		    history[i].value == ALERT_RESOLVED) {
+			return true;
+		}
+	}
+	return false;
+}
+
 static ssize_t control_write(struct bt_conn *conn, const struct bt_gatt_attr *attr,
 			     const void *buf, uint16_t len, uint16_t offset, uint8_t flags)
 {
@@ -238,7 +290,7 @@ static ssize_t control_write(struct bt_conn *conn, const struct bt_gatt_attr *at
 	}
 	const uint8_t *data = buf;
 	uint32_t request = sys_get_le32(data + 4);
-	if (data[0] != VERSION || data[1] < SYNC || data[1] > ROLL_CALL ||
+	if (data[0] != VERSION || data[1] < SYNC || data[1] > ALERT_RESOLVE ||
 	    !request || data[3] != 0 || (data[1] != GATHER && data[2] != 0)) {
 		return BT_GATT_ERR(BT_ATT_ERR_VALUE_NOT_ALLOWED);
 	}
@@ -251,25 +303,33 @@ static ssize_t control_write(struct bt_conn *conn, const struct bt_gatt_attr *at
 		if (!client) {
 			client = bt_conn_ref(conn);
 		}
+		if (client != conn) {
+			k_mutex_unlock(&app_lock);
+			return BT_GATT_ERR(BT_ATT_ERR_VALUE_NOT_ALLOWED);
+		}
 		sync_client(request, sys_get_le32(data + 8), sys_get_le32(data + 12));
 	} else if (client != conn) {
 		k_mutex_unlock(&app_lock);
 		return BT_GATT_ERR(BT_ATT_ERR_VALUE_NOT_ALLOWED);
 	} else if (data[1] == GATHER) {
 		gather_request(data[2], request);
-	} else {
+	} else if (data[1] == ROLL_CALL) {
 		for (size_t i = 0; i < ARRAY_SIZE(roll_calls); ++i) {
 			if (roll_calls[i] == request) {
 				k_mutex_unlock(&app_lock);
 				return len;
 			}
 		}
-		if (bg_radio_locate_group()) {
+		if (bg_radio_locate_group_for_app(request)) {
 			k_mutex_unlock(&app_lock);
 			return BT_GATT_ERR(BT_ATT_ERR_VALUE_NOT_ALLOWED);
 		}
 		roll_calls[roll_call_next] = request;
 		roll_call_next = (roll_call_next + 1) % ARRAY_SIZE(roll_calls);
+	} else if (!update_alert(sys_get_le32(data + 8), sys_get_le32(data + 12),
+				 data[1] == ALERT_SEEN ? ALERT_VIEWED : ALERT_RESOLVED)) {
+		k_mutex_unlock(&app_lock);
+		return BT_GATT_ERR(BT_ATT_ERR_VALUE_NOT_ALLOWED);
 	}
 	k_mutex_unlock(&app_lock);
 	return len;
@@ -310,29 +370,63 @@ void bg_app_poll(void)
 	k_mutex_unlock(&app_lock);
 }
 
-void bg_app_tag_event(uint8_t tag, enum bg_app_tag_state state, int64_t heartbeat_ms)
+uint32_t bg_app_tag_event(uint8_t tag, enum bg_app_tag_state state, int64_t heartbeat_ms)
 {
 	struct event e = { .time_ms = heartbeat_ms, .kind = TAG_STATE, .tag = tag, .value = state };
 	k_mutex_lock(&app_lock, K_FOREVER);
 	tag_state[tag] = state == BG_APP_RECOVERED ? BG_APP_ONLINE : state;
 	record_event(&e);
 	k_mutex_unlock(&app_lock);
+	return e.id;
 }
 
-void bg_app_sos(uint8_t tag)
+uint32_t bg_app_alert(uint8_t tag, enum bg_alert_cause cause)
 {
-	struct event e = { .time_ms = k_uptime_get(), .kind = SOS, .tag = tag };
+	struct event e = {.time_ms = k_uptime_get(), .tag = tag,
+		.kind = cause == BG_ALERT_SOS ? SOS : POSSIBLE_FALL};
 	k_mutex_lock(&app_lock, K_FOREVER);
+	record_event(&e);
+	size_t slot = 0;
+	while (slot < ARRAY_SIZE(open_alerts) && open_alerts[slot].alert.id) {
+		++slot;
+	}
+	if (slot == ARRAY_SIZE(open_alerts)) {
+		open_alerts_overflow = true;
+		LOG_WRN("Open alert store full at event %u; retaining recent history", e.id);
+	} else {
+		open_alerts[slot].alert = e;
+		open_alerts[slot].state = (struct event){.value = ALERT_RECEIVED};
+	}
+	k_mutex_unlock(&app_lock);
+	return e.id;
+}
+
+void bg_app_position_status(uint8_t tag, uint8_t source, uint32_t related,
+			   enum bg_app_position_status status)
+{
+	int64_t now = k_uptime_get();
+	k_mutex_lock(&app_lock, K_FOREVER);
+	bool has_previous_fix = positions[tag].kind != 0;
+	uint32_t age_s = has_previous_fix ?
+		MIN(elapsed_ms(positions[tag].time_ms, now) / 1000 + positions[tag].value,
+		    UINT16_MAX - 1) : UINT16_MAX;
+	if (status == BG_APP_FIX_NONE && has_previous_fix &&
+	    age_s >= BG_GNSS_FIX_STALE_MS / 1000) {
+		status = BG_APP_FIX_STALE;
+	}
+	struct event e = {.time_ms = now, .tag = tag, .kind = POSITION_STATUS,
+		.request = related, .value = status, .data = (age_s << 8) | source};
 	record_event(&e);
 	k_mutex_unlock(&app_lock);
 }
 
-void bg_app_possible_fall(uint8_t tag)
+void bg_app_reachability(uint8_t tag, uint32_t related, enum bg_app_reachability status)
 {
-    struct event e = { .time_ms = k_uptime_get(), .kind = POSSIBLE_FALL, .tag = tag };
-    k_mutex_lock(&app_lock, K_FOREVER);
-    record_event(&e);
-    k_mutex_unlock(&app_lock);
+	struct event e = {.time_ms = k_uptime_get(), .tag = tag, .kind = REACHABILITY,
+		.request = related, .value = status};
+	k_mutex_lock(&app_lock, K_FOREVER);
+	record_event(&e);
+	k_mutex_unlock(&app_lock);
 }
 
 void bg_app_gather_done(uint8_t tag, uint32_t request, enum bg_app_gather_result result)

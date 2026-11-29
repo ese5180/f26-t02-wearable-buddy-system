@@ -38,7 +38,7 @@ def main():
     p.add_argument('--imu', action='store_true', help='Tag only: enable SparkFun LSM6DSO on I2C D4/D5')
     p.add_argument('--gnss', action='store_true', help='Enable L76K receive on UART0 D7')
     p.add_argument('--tag-position', action='store_true', help='Tag only: reply to LoRa requests with the latest GNSS fix')
-    p.add_argument('--haptics', action='store_true', help='Tag only: enable DRV2605L on I2C D4/D5')
+    p.add_argument('--haptics', action='store_true', help='Enable DRV2605L on I2C D4/D5')
     p.add_argument('--fleet', action='store_true', help='Enable Memfault diagnostics via the USB host gateway')
     p.add_argument('--wifi', action='store_true', help='Enable direct Wi-Fi HTTPS telemetry/OTA (implies --fleet)')
     p.add_argument('--heartbeat-seconds', type=int, choices=(15, 60),
@@ -58,8 +58,6 @@ def main():
         p.error('--tag-id applies only to the tag role')
     if role == 'counselor' and args.imu:
         p.error('--imu applies only to the tag role')
-    if role == 'counselor' and args.haptics:
-        p.error('--haptics applies only to the tag role')
     if args.tag_position and (role != 'tag' or not args.gnss):
         p.error('--tag-position requires --role tag and --gnss')
     tag = 200 if role == 'counselor' else (args.tag_id or 1)

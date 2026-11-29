@@ -55,14 +55,14 @@ GPS reports are event-triggered. The tag sends a position over LoRa to C01, and 
 
 Send the alert promptly while obtaining location. When a fresh fix or LoRa reply is unavailable, keep the last received location and timestamp visible and show the outcome. / 告警先发，定位有结果再更新。无新定位或无回包时，网页保留最近位置和时间，并显示本次结果。
 
-**Planned C01 vibration alert / 辅导员端振动提醒（待做）。** Add a vibration motor to C01. Trigger a short local vibration when C01 receives a new manual SOS or possible-fall alert, or when it first marks a tag missing. The alert works while the browser is disconnected and while a position is pending. Count repeated packets and an ongoing missing state as the same alert. / 辅导员端加一个马达。收到新的手动 SOS、疑似摔倒，或首次判定某枚标签丢签到时短振。网页断开或定位未返回时，C01 仍能提醒。同一事件的重发和持续失联只提醒一次。
+**C01 vibration and alerts · 1.6.19.** The counselor queues a local pulse for each new SOS, Possible Fall or first Missing transition. Missing triggers a LoRa reachability query and a position request if the tag replies. The BLE service publishes separate reachability, position and alert lifecycle events. / C01 对这三类新告警本地短振，丢签到先查 LoRa 状态，再查可达标签的位置。网页接口已补，联测状态见 [验收清单](docs/MVP_CHECKOFF.md)。
 
 ### Next steps / 后续工作
 
 Complete the [3.11 MVP checkoff checklist](docs/MVP_CHECKOFF.md) before marking the demo ready. The checklist maps the implementation and bench tests to HRS/SRS and records the submission steps. / 按 [3.11 完成与验收清单](docs/MVP_CHECKOFF.md) 联调、实测和提交。
 
 - Provision T02 and T03, run the 30-minute three-tag offline test, and verify LoRa when a tag stops checking in or two tags send SOS during roll call. / 完成三标签离线联测，覆盖丢签到和双标签并发 SOS。
-- Integrate T01 fall and incident GPS with C01 and the Web. Add counselor vibration and missing-check-in location requests. / 联调摔倒和事件定位，补辅导员短振及丢签到定位查询。
+- Run the C01/T01/Web acceptance checks for fall, missing position requests, and local vibration. / 联测摔倒、丢签到定位和辅导员短振，核对网页对新消息的处理。
 - Verify signed Wi-Fi OTA through Memfault at base. Disconnect the Web BLE session before updating C01, then reconnect after confirmation. Publish the matching firmware, Web entry point and README, then submit the README PDF to Gradescope. / 基地通过 Memfault 做 Wi-Fi 签名更新。C01 更新前断开网页 BLE，确认新版本后重新连接。更新 GitHub 后从同一版 README 导出 PDF 提交。
 
 ## 3.6 Fleet Management submission
@@ -87,7 +87,7 @@ Follow [Getting started](docs/en/GETTING_STARTED.md) or [中文复现](docs/zh/G
 | `--imu` | Optional LSM6DSO on a tag, with FIFO-based possible-fall detection |
 | `--gnss` | L76K receive and GPS fix status on either role |
 | `--tag-position` | Tag only, with `--gnss`. Replies to LoRa roll-call requests and follows acknowledged alerts with available position |
-| `--haptics` | Tag only. Enables the DRV2605L vibration driver for GATHER |
+| `--haptics` | DRV2605L motor on either role. Tags vibrate for GATHER or fall confirmation; C01 vibrates for field alerts |
 | `--wifi` | MVP update profile for both roles. Enables Memfault diagnostics and signed Wi-Fi OTA at base |
 | `--fleet` | Memfault diagnostics with a USB host gateway when used without `--wifi` |
 | `--serial-recovery` | Optional MCUboot recovery over UART |

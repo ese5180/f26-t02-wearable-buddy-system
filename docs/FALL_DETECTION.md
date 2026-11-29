@@ -143,8 +143,9 @@ The external Web client must add kind-6 decoding and a distinct “Possible fall
 label. Its source is not in this repository; no browser UI change is claimed.
 The incident position uses LoRa type 10 with the same 16-byte layout as the
 roll-call position packet (type 7) followed by the two-byte boot session.
-C01 checks the matching alert before forwarding a valid fix. Counselor vibration
-and a Web no-fix indication remain pending.
+C01 checks the matching alert before forwarding a valid fix. C01 1.6.19 adds
+the local motor and separate location-status indications. See the [Web
+interface](WEB_ROLL_CALL.md#c01-alert-and-location-states-1619).
 
 ## Verification and limitations
 

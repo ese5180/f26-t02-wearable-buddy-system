@@ -23,3 +23,37 @@ C01 snapshots the enrolled roster and requests each tag's location over LoRa. Ea
 The map reads the tag ID at offset 2 and the fix age in seconds at offset 3. Latitude and longitude are signed little-endian `int32` at offsets 8 and 12, divided by `10^7`. A successful Control write means C01 queued the round. A tag with no fresh fix leaves its existing map marker unchanged. Mark older fixes with their age.
 
 地图继续用已有的 `TAG_POSITION` 解析逻辑。偏移 2 是标签编号，偏移 3 是定位年龄（秒），偏移 8 和 12 是小端有符号经纬度，除以 `10^7`。没有新定位时保留上次的位置并显示时间。固件可用 C01 串口的 `bg locate` 触发同一条 LoRa 路径。
+
+## C01 alert and location states (1.6.19)
+
+The service UUID, 16-byte controls and 20-byte indications stay the same.
+Kinds 1–6 keep their previous layout. Decode the new types without changing
+the existing map parser. Keep the last valid marker and its actual fix time
+until another kind-5 position arrives.
+
+| New indication kind | Byte 3 | Bytes 8–11 (little-endian) | Bytes 12–15 (little-endian) |
+| --- | --- | --- | --- |
+| 7 Position status | 0 waiting, 1 fresh, 2 previous fix stale, 3 no fix, 4 no reply | Roll-call request ID or original alert event ID | Low byte identifies source (0 roll call, 1 SOS, 2 possible fall, 3 missing). Bits 8–23 give age in seconds of the last fix known to C01, or `0xffff` when unavailable. |
+| 8 LoRa reachability | 0 waiting, 1 reply, 2 no reply | Original Missing event ID | Age of this event in milliseconds |
+| 9 Alert lifecycle | 1 seen, 2 resolved | Original SOS or Possible Fall event ID | Age of this state change in milliseconds |
+
+Byte 2 remains tag ID. Bytes 4–7 identify the event and bytes 16–19 identify
+the C01 boot. TAG_STATE kind 1 also supports value 4 (maintenance).
+A new SOS (kind 2) or Possible Fall (kind 6) is Received. To mark it seen or
+resolved, write opcode 4 or 5 at control byte 1, use bytes 4–7 for a new
+request ID, bytes 8–11 for the original alert event ID, and bytes 12–15
+for its C01 boot ID. Bytes 2 and 3 are zero. Confirmation is kind 9.
+Missing clears with TAG_STATE Recovered, independently of these controls.
+
+On SYNC, C01 can replay open SOS/fall alerts and their latest state, even
+when the original event precedes the client's event cursor. Key them by
+boot ID and original alert ID. `SYNC_DONE` value 1 indicates a history
+gap and value 2 indicates a C01 restart. Keep an explicit gap indicator
+on either result. The current boot retains up to 12 open SOS/fall alerts.
+
+Each roll call requests one fix per registered tag. An incident fix is
+forwarded only when the tag's session and sequence match an alert. On
+first Missing, C01 queries LoRa reachability and, if the tag answers,
+requests its position. The motor runs locally in all three alert cases.
+Firmware provides the new messages. The external Web client needs to
+decode them and connect its controls.

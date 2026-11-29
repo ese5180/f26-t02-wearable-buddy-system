@@ -5,6 +5,8 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+enum { BG_GNSS_FIX_STALE_MS = 3000 };
+
 enum bg_gnss_fix {
 	BG_GNSS_FIX_UNKNOWN,
 	BG_GNSS_NO_FIX,

@@ -11,6 +11,7 @@
 #include <zephyr/sys/reboot.h>
 #include "presence.h"
 #include "fall_alert.h"
+#include "alert_cue.h"
 #include "radio_link.h"
 #include "imu.h"
 #include "gnss.h"
@@ -107,6 +108,22 @@ static int cmd_bg(const struct shell *shell, size_t argc, char **argv)
 			bg_gnss_fix_name(status.fix), status.error);
 		return 0;
 	}
+	if (!strcmp(argv[1], "cue") && argc == 3) {
+		enum bg_alert_cause cause;
+		if (!strcmp(argv[2], "sos")) {
+			cause = BG_ALERT_SOS;
+		} else if (!strcmp(argv[2], "fall")) {
+			cause = BG_ALERT_FALL;
+		} else if (!strcmp(argv[2], "missing")) {
+			cause = BG_ALERT_MISSING;
+		} else {
+			return -EINVAL;
+		}
+		/* Tag 0 identifies a motor-only diagnostic with no Web event. */
+		int rc = bg_alert_cue(0, cause);
+		shell_print(shell, "cue queue result=%d", rc);
+		return rc;
+	}
 	if (!strcmp(argv[1], "vibrate") && argc == 2) {
 		int rc = bg_haptics_play();
 		shell_print(shell, "vibrate start result=%d", rc);
@@ -170,7 +187,7 @@ static int cmd_bg(const struct shell *shell, size_t argc, char **argv)
 		shell_print(shell, "GATHER queue T%02lu result=%d", tag, rc);
 		return rc;
 	}
-	shell_error(shell, "bg status | radio | imu | fall [prompt|capture|dump] | gnss | vibrate | maintenance <0..600> | heartbeat <on|off> | sos | query <1..3> | gather <1..3> | locate | reboot");
+	shell_error(shell, "bg status | radio | imu | fall [prompt|capture|dump] | gnss | vibrate | cue <sos|fall|missing> | maintenance <0..600> | heartbeat <on|off> | sos | query <1..3> | gather <1..3> | locate | reboot");
 	return -EINVAL;
 }
 

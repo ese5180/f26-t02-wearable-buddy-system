@@ -5,6 +5,7 @@
 #include <zephyr/kernel.h>
 #include <zephyr/logging/log.h>
 #include "app_ble.h"
+#include "alert_cue.h"
 #include "radio_link.h"
 #include "roster.h"
 #include "wire.h"
@@ -15,13 +16,17 @@ LOG_MODULE_REGISTER(bg_roster, LOG_LEVEL_INF);
 #include <zephyr/bluetooth/bluetooth.h>
 #include <zephyr/sys/atomic.h>
 
-struct member {
-	atomic_t last_seen;
-	atomic_t sequence;
-	atomic_t maintenance;
-	bool announced;
-	bool missing;
+struct heartbeat {
+	int64_t received_ms;
+	uint16_t sequence;
+	bool maintenance, seen;
 };
+
+struct member {
+	struct heartbeat heartbeat;
+	enum bg_app_tag_state state; /* owned by bg_roster_poll */
+};
+static struct k_spinlock heartbeat_lock;
 static struct member roster[BG_MAX_TAGS + 1];
 static atomic_t known_tags;
 /* Count online -> missing transitions once; RAM resets this count on reboot. */
@@ -37,12 +42,18 @@ uint32_t bg_roster_known_mask(void)
 	return (uint32_t)atomic_get(&known_tags);
 }
 
+static struct heartbeat heartbeat_of(uint8_t tag)
+{
+	k_spinlock_key_t key = k_spin_lock(&heartbeat_lock);
+	struct heartbeat heartbeat = roster[tag].heartbeat;
+	k_spin_unlock(&heartbeat_lock, key);
+	return heartbeat;
+}
+
 int64_t bg_roster_last_seen(uint8_t tag)
 {
-	uint32_t last = (uint32_t)atomic_get(&roster[tag].last_seen);
-	int64_t now = k_uptime_get();
-
-	return last ? now - (uint32_t)((uint32_t)now - last) : -1;
+	const struct heartbeat heartbeat = heartbeat_of(tag);
+	return heartbeat.seen ? heartbeat.received_ms : -1;
 }
 
 static bool parse_presence(struct bt_data *data, void *user_data)
@@ -53,13 +64,14 @@ static bool parse_presence(struct bt_data *data, void *user_data)
 		!bg_presence_decode(data->data, data->data_len, &frame)) {
 		return true;
 	}
-	struct member *m = &roster[frame.tag];
-	uint16_t seq = frame.sequence;
-	if (!atomic_get(&m->last_seen) || atomic_get(&m->sequence) != seq) {
-		atomic_set(&m->sequence, seq);
-		atomic_set(&m->maintenance, frame.flags & 1);
-		atomic_set(&m->last_seen, (atomic_val_t)(uint32_t)k_uptime_get());
+	const int64_t now = k_uptime_get();
+	k_spinlock_key_t key = k_spin_lock(&heartbeat_lock);
+	struct heartbeat *heartbeat = &roster[frame.tag].heartbeat;
+	if (!heartbeat->seen || heartbeat->sequence != frame.sequence) {
+		*heartbeat = (struct heartbeat){.received_ms = now, .sequence = frame.sequence,
+			.maintenance = (frame.flags & 1) != 0, .seen = true};
 	}
+	k_spin_unlock(&heartbeat_lock, key);
 	atomic_or(&known_tags, BIT(frame.tag));
 	return false;
 }
@@ -95,35 +107,48 @@ int bg_roster_start(void)
 
 void bg_roster_poll(void)
 {
-	uint32_t now = (uint32_t)k_uptime_get();
-	for (unsigned tag = 1; tag <= BG_MAX_TAGS; ++tag) {
+	for (uint8_t tag = 1; tag <= BG_MAX_TAGS; ++tag) {
 		struct member *m = &roster[tag];
-		uint32_t last = (uint32_t)atomic_get(&m->last_seen);
-		if (!last) {
+		const struct heartbeat heartbeat = heartbeat_of(tag);
+		if (!heartbeat.seen) {
 			continue;
 		}
-		uint32_t age = now - last;
-		uint32_t timeout = atomic_get(&m->maintenance) ?
-			CONFIG_BUDDYGUARD_MAINTENANCE_GRACE_SECONDS * 1000U :
+		/* Read uptime after the coherent snapshot, so a newer BLE timestamp
+		 * cannot wrap into a large unsigned age. */
+		int64_t age = k_uptime_get() - heartbeat.received_ms;
+		int64_t timeout = heartbeat.maintenance ?
+			CONFIG_BUDDYGUARD_MAINTENANCE_GRACE_SECONDS * 1000 :
 			CONFIG_BUDDYGUARD_PRESENCE_TIMEOUT_MS;
-		bool missing = age > timeout;
-		if (!m->announced || (m->missing && !missing)) {
-			LOG_INF("%s tag=T%02u seq=%ld maintenance=%ld", m->announced ? "RECOVERED" : "ONLINE",
-				tag, (long)atomic_get(&m->sequence), (long)atomic_get(&m->maintenance));
-			bg_app_tag_event(tag, m->announced ? BG_APP_RECOVERED : BG_APP_ONLINE,
-					 bg_roster_last_seen(tag));
-			m->announced = true;
+		enum bg_app_tag_state next = heartbeat.maintenance ? BG_APP_MAINTENANCE : BG_APP_ONLINE;
+		if (age > timeout) {
+			next = BG_APP_MISSING;
 		}
-		if (missing && !m->missing) {
+		if (next == m->state) {
+			continue;
+		}
+		if (next == BG_APP_MISSING) {
+			if (heartbeat_of(tag).received_ms != heartbeat.received_ms) {
+				continue;
+			}
 			atomic_inc(&missing_events);
-			LOG_WRN("BLE MISSING tag=T%02u age_ms=%u; requesting LoRa status", tag, age);
-			bg_app_tag_event(tag, BG_APP_MISSING, bg_roster_last_seen(tag));
-			int rc = bg_radio_query(tag);
-			if (rc) {
-				LOG_WRN("Unable to queue status query for T%02u: %d", tag, rc);
+			LOG_WRN("BLE MISSING tag=T%02u age_ms=%lld; requesting LoRa status and location",
+				tag, (long long)age);
+			uint32_t id = bg_app_tag_event(tag, BG_APP_MISSING, heartbeat.received_ms);
+			bg_alert_cue(tag, BG_ALERT_MISSING);
+			(void)bg_radio_find_missing(tag, id);
+		} else {
+			bool recovered = m->state == BG_APP_MISSING;
+			LOG_INF("%s tag=T%02u seq=%u maintenance=%u",
+				recovered ? "RECOVERED" : next == BG_APP_MAINTENANCE ? "MAINTENANCE" : "ONLINE",
+				tag, heartbeat.sequence, heartbeat.maintenance);
+			if (recovered) {
+				(void)bg_app_tag_event(tag, BG_APP_RECOVERED, heartbeat.received_ms);
+			}
+			if (!recovered || next == BG_APP_MAINTENANCE) {
+				(void)bg_app_tag_event(tag, next, heartbeat.received_ms);
 			}
 		}
-		m->missing = missing;
+		m->state = next;
 	}
 }
 #else

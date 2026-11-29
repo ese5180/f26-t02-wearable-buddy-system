@@ -2,7 +2,7 @@
 
 Team 02 · Jet2Holiday · BuddyGuard
 
-**当前基线。** C01 + T01 已运行签名固件 `1.6.16`，两端均报告 `confirmed=1`。已有单标签签到、LoRa 失联查询、按键 SOS、集合短振、户外定位、网页点名和 C01 Memfault 上传的记录。T01 的 1.6.18 已接入摔倒确认、超时 LoRa 告警和 ACK 后定位。三标签联测、C01/Web 告警与定位联调及 C01 告警振动待完成。 [实测记录](VALIDATION.md) · [接线、构建和复现](MVP_HARDWARE.md)
+**当前基线。** C01 + T01 已运行签名固件 `1.6.16`，两端均报告 `confirmed=1`。已有单标签签到、LoRa 失联查询、按键 SOS、集合短振、户外定位、网页点名和 C01 Memfault 上传的记录。T01 的 1.6.18 已接入摔倒确认、超时 LoRa 告警和 ACK 后定位。C01 1.6.19 已补告警短振、丢签到定位和新版 BLE 状态。双板、Web 和三标签联测仍待完成。 [实测记录](VALIDATION.md) · [接线、构建和复现](MVP_HARDWARE.md)
 
 **本轮验收。** 老师默认要求至少两台设备。团队的 SRS 01 另外要求 C01 同时监控三枚标签，因此准备 C01 + T01/T02/T03 四台。现场保留 BLE 签到、LoRa P2P 星型通信和 C01 到 Web 的 BLE 连接。基地通过 Wi-Fi／HTTPS 连接 Memfault，完成诊断和签名 OTA。 [课程 3.11](https://docs.google.com/document/d/1gKqiMN2WEVwAf0uwNyS8Gh1MBPQqg_3FwDCZpiu_ctY/edit?tab=t.0#heading=h.uh1r3r3u4myw) · [HRS/SRS/SEC](CONCEPT.md#security-requirements-specification)
 

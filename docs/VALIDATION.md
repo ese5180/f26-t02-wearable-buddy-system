@@ -1,6 +1,28 @@
 # Bench validation / 实板验证摘要
 
 
+## C01 alert and haptics, 2026-11-29
+
+C01 and tag regression builds signed and verified with the Team 2 public key.
+The C01 board was backed up before installing a signed `1.6.19` trial image
+through the secondary slot over USB. The board reached `confirmed=1`.
+
+| Check | Observed result |
+| --- | --- |
+| C01 motor | Three inputs were added while the first pulse was active. The driver logged Missing → SOS → Possible Fall → Missing, about a second apart. The operator felt all four pulses. No reset or motor error appeared in that run. |
+| LoRa no reply | With only C01 on the bench, `bg query 1` transmitted three attempts with one sequence and stopped with delivery unconfirmed. |
+| GPS and fleet | L76K reported 505 valid UART sentences, zero invalid and `NO_FIX`. Wi-Fi provisioning survived the trial install and C01 logged a 233-byte telemetry upload. C01 also completed a Wi-Fi release check. Signed release download and rollback were outside this single-board run. |
+| Host protocol | UBSan check passed for the shared fall protocol, typed ACKs, duplicate suppression and the incident GPS format. |
+
+One captured serial fragment ended in `encryption failed -141`. It did not
+recur in the next observation window. Encrypted Web pairing still needs its
+own verification.
+
+This run exercises the physical motor and local queue using the diagnostic
+command. Live tag-triggered vibration, ACK and incident GPS, the verified
+three-tag roster run, and the Web client's new event handling still need
+their integration tests.
+
 ## T01 fall confirmation, 2026-11-29
 
 The included FIFO commit `2754437` was integrated, then the tag and counselor
