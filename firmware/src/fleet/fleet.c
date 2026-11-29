@@ -7,6 +7,7 @@
 #include <soc/usb_serial_jtag_struct.h>
 #include "memfault/core/platform/device_info.h"
 #include "memfault/metrics/metrics.h"
+#include "fleet.h"
 #include "imu.h"
 #include "radio_link.h"
 #include "roster.h"
@@ -37,6 +38,11 @@ void bg_fleet_poll(void)
 	k_sleep(K_MSEC(3));
 	atomic_set(&usb_host_active,
 		frame != USB_SERIAL_JTAG.fram_num.sof_frame_index);
+}
+
+bool bg_fleet_usb_host_active(void)
+{
+	return atomic_get(&usb_host_active) != 0;
 }
 
 void memfault_metrics_heartbeat_collect_data(void)

@@ -50,6 +50,14 @@ List ports with `.venv/bin/python -m serial.tools.list_ports -v` and set `TAG_PO
 
 The tool checks identity and image confirmation, saves the settings in NVS and reboots. Settings survive OTA. Lab NVS is unencrypted. The worker waits for DHCP, synchronizes time, uploads over HTTPS and checks for releases about every 30 seconds. Use `bg_wifi status` to inspect setup and `bg_wifi check` to request a check. Verify the device identity and version in **Devices → Reports**.
 
+**Base-only Wi-Fi (1.6.21).** Field supervision uses BLE and LoRa only; Wi-Fi is for the base. `bg_wifi mode <off|auto|on>` is saved in NVS and survives OTA:
+
+- `auto` (default): Wi-Fi runs only while the board is docked on a computer or powered USB hub at base. On battery it stays off.
+- `on`: Wi-Fi runs whenever the camp network is in range, for example on a wall charger at base.
+- `off`: never.
+
+In every mode the worker stays off the network while a BLE client (the Web page or an SMP update) is connected. On 1.6.20 an HTTPS handshake during an encrypted Web session failed (`errno=113`, BLE `AES encryption failed -141`) or hung until the watchdog reset C01. If the network is not found, the worker releases the radio and retries after 5 minutes. `bg_wifi status` shows the mode, USB and BLE state and the reason Wi-Fi is idle. To upload diagnostics or take an OTA during a demo, disconnect the Web page first. Tag images still carry a compiled tag ID, so each tag needs its own release and cohort.
+
 ## 3. Release and check off
 
 1. Create a Memfault release with the signed application for each eligible role and upload the matching symbols. Activate it for the intended cohort. Use the unconfirmed signed image. The worker flushes the completed download into secondary before requesting a test boot. Check the version and `confirmed=1` on the device and verify the new cloud version.

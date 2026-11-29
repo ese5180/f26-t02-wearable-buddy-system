@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 #include <errno.h>
 #include <string.h>
+#include <zephyr/toolchain.h>
 #include "gnss.h"
 
 #if defined(CONFIG_BUDDYGUARD_GNSS)

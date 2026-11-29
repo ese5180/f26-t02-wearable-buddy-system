@@ -1,6 +1,17 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* One worker owns cloud traffic. BLE/LoRa and the watchdog keep running in main.
  * 板子直接走 Wi-Fi；复用 SDK 的 TLS/HTTP，复用 MCUboot 的验签与试运行。
+ *
+ * Wi-Fi is for the base only. `bg_wifi mode` (saved in NVS) decides when it may run:
+ *   off  - never; field operation is BLE + LoRa only.
+ *   auto - only while the board is docked on a computer/powered USB hub (default).
+ *   on   - whenever the camp network is in range (e.g. a wall charger at base).
+ * In every mode the worker stays off the network while a BLE central (the Web page
+ * or an SMP client) is connected: the HTTPS handshake and BLE encryption share the
+ * mbedTLS/PSA heap, and on 1.6.20 the pair failed (BLE AES -141, TLS ECONNABORTED)
+ * or hung until the watchdog reset the board. When the network is not found the
+ * radio is released and the next attempt waits 5 minutes.
+ * Wi-Fi 只在基地用：开关存 NVS；有 BLE 连接时不联网；找不到网络就关射频、5 分钟后再试。
  */
 #include <errno.h>
 #include <string.h>
@@ -20,10 +31,14 @@
 #include <zephyr/sys/clock.h>
 #include "memfault/components.h"
 #include "memfault/ports/zephyr/http.h"
+#include "fleet.h"
 #include "presence.h"
 #include "wifi_fleet.h"
 
 LOG_MODULE_REGISTER(bg_wifi, LOG_LEVEL_INF);
+enum { WIFI_MODE_OFF, WIFI_MODE_AUTO, WIFI_MODE_ON };
+static const char *const mode_names[] = {"off", "auto", "on"};
+static atomic_t wifi_mode = ATOMIC_INIT(WIFI_MODE_AUTO);
 static struct { char ssid[33], password[65]; } profile;
 static struct net_if *iface;
 static struct net_mgmt_event_callback ip_event;
@@ -39,6 +54,12 @@ static uint8_t download_buf[1024];
 
 static int load_profile(const char *key, size_t len, settings_read_cb read, void *arg)
 {
+	if (!strcmp(key, "mode")) {
+		uint8_t saved;
+		if (len != 1 || read(arg, &saved, 1) != 1 || saved > WIFI_MODE_ON) { return -EINVAL; }
+		atomic_set(&wifi_mode, saved);
+		return 0;
+	}
 	if (strcmp(key, "network") || len != sizeof(profile)) { return -EINVAL; }
 	if (read(arg, &profile, sizeof(profile)) != sizeof(profile)) { return -EIO; }
 	profile.ssid[32] = profile.password[64] = 0;
@@ -141,12 +162,43 @@ static void cloud_cycle(void)
 	LOG_INF("Wi-Fi OTA check result=%d (0=up-to-date)", rc);
 }
 
+/* Why the worker may not use the network right now, or NULL when it may. */
+static const char *blocked_reason(void)
+{
+	if (!atomic_get(&provisioned)) { return "not provisioned"; }
+	switch (atomic_get(&wifi_mode)) {
+	case WIFI_MODE_OFF: return "mode off";
+	case WIFI_MODE_AUTO: if (!bg_fleet_usb_host_active()) { return "auto: not docked on USB"; } break;
+	default: break;
+	}
+	if (bg_presence_status().connected) { return "BLE client connected"; }
+	return NULL;
+}
+
+/* Leave the network and stop the driver from scanning on its own. */
+static void release_radio(void)
+{
+	struct wifi_iface_status state = {0};
+	if (!net_mgmt(NET_REQUEST_WIFI_IFACE_STATUS, iface, &state, sizeof(state)) &&
+	    state.state != WIFI_STATE_DISCONNECTED && state.state != WIFI_STATE_INACTIVE &&
+	    state.state != WIFI_STATE_INTERFACE_DISABLED) {
+		(void)net_mgmt(NET_REQUEST_WIFI_DISCONNECT, iface, NULL, 0);
+	}
+}
+
 static void worker(void *a, void *b, void *c)
 {
 	ARG_UNUSED(a); ARG_UNUSED(b); ARG_UNUSED(c);
+	const char *last_block = "";
 	k_sem_take(&wake, K_FOREVER);
 	while (true) {
-		if (atomic_get(&provisioned)) {
+		k_timeout_t next = K_SECONDS(30);
+		const char *block = blocked_reason();
+		if (block) {
+			if (strcmp(block, last_block)) { LOG_INF("Wi-Fi idle: %s", block); }
+			release_radio();
+		} else {
+			if (*last_block) { LOG_INF("Wi-Fi allowed (mode %s)", mode_names[atomic_get(&wifi_mode)]); }
 			int rc = connect_wifi();
 			if (!rc) {
 				struct sntp_time now;
@@ -154,11 +206,17 @@ static void worker(void *a, void *b, void *c)
 				if (!sntp_simple("time.cloudflare.com", 5000, &now)) {
 					struct timespec ts = {.tv_sec = now.seconds};
 					sys_clock_settime(SYS_CLOCK_REALTIME, &ts);
-					cloud_cycle();
+					/* A BLE client may have connected while Wi-Fi was joining. */
+					if (!blocked_reason()) { cloud_cycle(); }
 				} else { LOG_WRN("Time sync unavailable; HTTPS postponed"); }
-			} else { LOG_WRN("Wi-Fi connection failed: %d", rc); }
+			} else {
+				LOG_WRN("Wi-Fi connection failed: %d; retry in 5 min", rc);
+				release_radio();
+				next = K_MINUTES(5);
+			}
 		}
-		k_sem_take(&wake, K_SECONDS(30));
+		last_block = block ? block : "";
+		k_sem_take(&wake, next);
 	}
 }
 K_THREAD_DEFINE(bg_wifi_thread, 12288, worker, NULL, NULL, NULL, 8, 0, 0);
@@ -175,21 +233,37 @@ void bg_wifi_start(void)
 	net_mgmt_add_event_callback(&ip_event);
 	ready = true;
 	const struct net_linkaddr *mac = net_if_get_link_addr(iface);
-	LOG_INF("Wi-Fi STA MAC %02X:%02X:%02X:%02X:%02X:%02X; configured=%u",
+	LOG_INF("Wi-Fi STA MAC %02X:%02X:%02X:%02X:%02X:%02X; configured=%u mode=%s",
 		mac->addr[0], mac->addr[1], mac->addr[2], mac->addr[3], mac->addr[4], mac->addr[5],
-		(unsigned)atomic_get(&provisioned));
+		(unsigned)atomic_get(&provisioned), mode_names[atomic_get(&wifi_mode)]);
 	k_sem_give(&wake);
 }
 
 static int cmd_wifi(const struct shell *sh, size_t argc, char **argv)
 {
 	if (!ready) { return -ENODEV; }
-	if (argc == 2 && !strcmp(argv[1], "check")) { k_sem_give(&wake); return 0; }
+	if (argc == 2 && !strcmp(argv[1], "check")) {
+		const char *block = blocked_reason();
+		shell_print(sh, block ? "Wi-Fi idle: %s" : "Wi-Fi check queued%s", block ? block : "");
+		k_sem_give(&wake); return 0;
+	}
 	if (argc == 2 && !strcmp(argv[1], "status")) {
 		const struct net_linkaddr *mac = net_if_get_link_addr(iface);
-		shell_print(sh, "wifi configured=%u MAC=%02X:%02X:%02X:%02X:%02X:%02X",
+		const char *block = blocked_reason();
+		shell_print(sh, "wifi configured=%u MAC=%02X:%02X:%02X:%02X:%02X:%02X mode=%s usb=%u ble=%u %s%s",
 			(unsigned)atomic_get(&provisioned), mac->addr[0], mac->addr[1], mac->addr[2],
-			mac->addr[3], mac->addr[4], mac->addr[5]); return 0;
+			mac->addr[3], mac->addr[4], mac->addr[5], mode_names[atomic_get(&wifi_mode)],
+			(unsigned)bg_fleet_usb_host_active(), (unsigned)bg_presence_status().connected,
+			block ? "idle: " : "allowed", block ? block : ""); return 0;
+	}
+	if (argc == 3 && !strcmp(argv[1], "mode")) {
+		for (uint8_t m = WIFI_MODE_OFF; m <= WIFI_MODE_ON; m++) {
+			if (strcmp(argv[2], mode_names[m])) { continue; }
+			int rc = settings_save_one("bg_wifi/mode", &m, 1);
+			if (!rc) { atomic_set(&wifi_mode, m); k_sem_give(&wake); }
+			shell_print(sh, "Wi-Fi mode=%s result=%d", mode_names[m], rc); return rc;
+		}
+		return -EINVAL;
 	}
 	if (argc == 5 && !strcmp(argv[1], "provision")) {
 		/* Host disables echo; history is disabled. Do not log credential arguments.
@@ -209,5 +283,5 @@ static int cmd_wifi(const struct shell *sh, size_t argc, char **argv)
 	}
 	return -EINVAL;
 }
-SHELL_CMD_ARG_REGISTER(bg_wifi, NULL, "status | check | provision <ssid hex> <psk hex> <project key>",
+SHELL_CMD_ARG_REGISTER(bg_wifi, NULL, "status | check | mode <off|auto|on> | provision <ssid hex> <psk hex> <project key>",
 	cmd_wifi, 2, 3);
