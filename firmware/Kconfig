@@ -112,10 +112,10 @@ config BUDDYGUARD_FALL_SETTLING_MS
 	default 500
 
 config BUDDYGUARD_FALL_STILL_MS
-	int "Continuous inactivity duration (ms)"
+	int "Continuous inactivity at the end of the observation window (ms)"
 	depends on BUDDYGUARD_IMU
-	range 500 1500
-	default 1000
+	range 500 2500
+	default 2000
 
 config BUDDYGUARD_FALL_STILL_BAND_MG
 	int "Inactivity band around 1 g (mg)"

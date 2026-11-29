@@ -40,6 +40,8 @@ static void test_rules(void)
     init(); run(80,300,0); feed(3000,0);
     for(unsigned i=0;i<16;++i) { run(180,1000,0); run(20,2000,0); }
     assert(!d.accepted); /* disconnected quiet samples cannot accumulate */
+    init(); run(80,300,0); feed(3000,0); run(2700,1000,0); run(400,1700,900);
+    assert(d.result.decision==BG_FALL_NOT_STILL); /* motion resumed before the deadline */
     init(); run(80,300,0); feed(3000,0); t+=100;
     assert(feed(1000,0)==BG_FALL_INVALID_DATA); run(1000,1000,0);
     assert(!d.accepted && d.state==BG_FALL_WARMUP && d.invalid==1);

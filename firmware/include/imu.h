@@ -18,7 +18,7 @@ struct bg_imu_snapshot {
 	enum bg_fall_state fall_state;
 	struct bg_fall_result fall_result;
 	uint32_t candidates, accepted, rejected, invalid;
-	int alert_queue_result;
+	int prompt_result;
 	int64_t sampled_ms;
 	int last_error;
 };

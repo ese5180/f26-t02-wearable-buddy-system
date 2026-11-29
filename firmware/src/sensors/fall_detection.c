@@ -34,7 +34,7 @@ struct bg_fall_config bg_fall_default_config(void)
 		.cue_ms = 50,
 		.rotation_dps = 150,
 		.settling_ms = 500,
-		.still_ms = 1000,
+		.still_ms = 2000,
 		.still_band_mg = 150,
 		.still_dps = 20,
 		.cooldown_ms = 5000,
@@ -71,6 +71,11 @@ void bg_fall_invalidate(struct bg_fall_detector *d)
 		d->result.decision = BG_FALL_INVALID_DATA;
 		++d->rejected;
 	}
+	bg_fall_suspend(d);
+}
+
+void bg_fall_suspend(struct bg_fall_detector *d)
+{
 	d->initialized = false;
 	d->low = (struct bg_fall_cue) {0};
 	d->rotation = (struct bg_fall_cue) {0};
@@ -154,7 +159,7 @@ enum bg_fall_decision bg_fall_update(struct bg_fall_detector *d, const struct bg
 	if (elapsed < c->post_ms) { return BG_FALL_NONE; }
 	if (!d->result.low_cue && !d->result.rotation_cue) {
 		d->result.decision = BG_FALL_NO_CUE;
-	} else if (d->result.still_ms < c->still_ms) {
+	} else if (!d->still_active || t - d->still_start < c->still_ms) {
 		d->result.decision = BG_FALL_NOT_STILL;
 	} else {
 		d->result.decision = BG_FALL_ACCEPTED;

@@ -70,3 +70,26 @@ bool bg_position_decode(const uint8_t *data, size_t size, struct bg_position_fra
 	};
 	return true;
 }
+
+void bg_incident_position_encode(uint8_t out[BG_INCIDENT_POSITION_FRAME_SIZE],
+	const struct bg_position_frame *position)
+{
+	bg_position_encode(out, position);
+	out[3] = BG_RADIO_INCIDENT_POSITION;
+	sys_put_le16(position->session, out + BG_POSITION_FRAME_SIZE);
+}
+
+bool bg_incident_position_decode(const uint8_t *data, size_t size, struct bg_position_frame *position)
+{
+	if (!data || size != BG_INCIDENT_POSITION_FRAME_SIZE || data[3] != BG_RADIO_INCIDENT_POSITION) {
+		return false;
+	}
+	uint8_t base[BG_POSITION_FRAME_SIZE];
+	memcpy(base, data, sizeof(base));
+	base[3] = BG_RADIO_POSITION;
+	if (!bg_position_decode(base, sizeof(base), position)) {
+		return false;
+	}
+	position->session = sys_get_le16(data + sizeof(base));
+	return true;
+}

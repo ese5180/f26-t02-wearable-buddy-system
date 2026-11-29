@@ -39,9 +39,10 @@ The two Python environments are defined in the [setup guide](../docs/en/GETTING_
 
 两个 Python 环境的用途见[复现指南](../docs/zh/GETTING_STARTED.md)。MCUboot、Zephyr BLE SMP 和 Memfault SDK 由工作区提供；本仓库维护设备逻辑、构建配置、硬件连接和主机工具。
 
-## FIFO possible-fall development
+## FIFO and fall confirmation
 
 `src/drivers/lsm6dso_fifo.c` owns tagged FIFO acquisition and timing.
 `src/sensors/fall_detection.c` contains the pure fixed-rule classifier.
 `src/sensors/imu.c` owns acquisition, static captures and the classifier integration.
+`src/input/fall_alert.c` owns the local vibration countdown and cancellation.
 See [configuration, protocol and tests](../docs/FALL_DETECTION.md).

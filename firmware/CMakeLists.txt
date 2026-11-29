@@ -20,6 +20,7 @@ target_sources(app PRIVATE
   src/ble/presence.c
   src/console/commands.c
   src/input/user_button.c
+  src/input/fall_alert.c
   src/update/health.c
   src/protocol/wire.c
   src/sensors/gnss.c

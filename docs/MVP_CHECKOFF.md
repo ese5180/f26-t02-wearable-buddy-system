@@ -2,7 +2,7 @@
 
 Team 02 · Jet2Holiday · BuddyGuard
 
-**当前基线。** C01 + T01 已运行签名固件 `1.6.16`，两端均报告 `confirmed=1`。已有单标签签到、LoRa 失联查询、按键 SOS、集合短振、户外定位、网页点名和 C01 Memfault 上传的记录。强撞击当前触发 SOS。三标签联测、独立疑似摔倒、告警定位联动和 C01 告警振动待完成。 [实测记录](VALIDATION.md) · [接线、构建和复现](MVP_HARDWARE.md)
+**当前基线。** C01 + T01 已运行签名固件 `1.6.16`，两端均报告 `confirmed=1`。已有单标签签到、LoRa 失联查询、按键 SOS、集合短振、户外定位、网页点名和 C01 Memfault 上传的记录。T01 的 1.6.18 已接入摔倒确认、超时 LoRa 告警和 ACK 后定位。三标签联测、C01/Web 告警与定位联调及 C01 告警振动待完成。 [实测记录](VALIDATION.md) · [接线、构建和复现](MVP_HARDWARE.md)
 
 **本轮验收。** 老师默认要求至少两台设备。团队的 SRS 01 另外要求 C01 同时监控三枚标签，因此准备 C01 + T01/T02/T03 四台。现场保留 BLE 签到、LoRa P2P 星型通信和 C01 到 Web 的 BLE 连接。基地通过 Wi-Fi／HTTPS 连接 Memfault，完成诊断和签名 OTA。 [课程 3.11](https://docs.google.com/document/d/1gKqiMN2WEVwAf0uwNyS8Gh1MBPQqg_3FwDCZpiu_ctY/edit?tab=t.0#heading=h.uh1r3r3u4myw) · [HRS/SRS/SEC](CONCEPT.md#security-requirements-specification)
 
@@ -14,7 +14,7 @@ Team 02 · Jet2Holiday · BuddyGuard
 | --- | --- |
 | Hardware · 装配和烧录 | T01–T03 分别烧录唯一 ID 的签名镜像。逐台查两根天线、LoRa SPI 读回、IMU ID 与动静、L76K UART 和室外 fix、Wio SOS、DRV2605L 短振。固定 IMU 和线束，装上腕带，按演示实际供电方式验证振动和 LoRa 发射时无复位。C01 接好并启用本地马达，保留现有 C01 GNSS 与 Web BLE。 |
 | Radio · 签到和告警送达 | 修复心跳更新时间与超时计算的竞态。普通签到超时产生一次 Missing，新 BLE 心跳清除 Missing，LoRa 回包只更新无线可达性。显示维护状态并测试到期。告警使用包含标签和开机标识的事件 ID，重试沿用该 ID，C01 对重复包继续 ACK，告警只登记一次。LoRa 一次处理一笔下行事务，点名逐枚查询，SOS 和疑似摔倒优先于常规状态与排队定位。保留有上限的重试，验证多标签重试错开。 |
-| IMU · 疑似摔倒 | 在固定外壳内采样。验证撞击、姿态变化或随后低活动的组合，发出独立的 Possible fall 事件。用测试假人或固定夹具模拟，记录漏报和日常动作误报。按键 SOS 始终保留自己的事件类型。 |
+| IMU · 疑似摔倒 | 在固定外壳内采样。验证撞击、低重力或转动线索及连续静止的组合。候选确认后短振 10 秒，按 USER 取消，超时才发独立的 Possible Fall。用测试假人或固定夹具模拟，记录漏报和日常动作误报。按键 SOS 始终保留自己的事件类型。 |
 | GNSS · 四种定位触发 | 网页点名每轮每枚标签请求一次。在 SOS 和疑似摔倒时先发告警，再发送可用位置或无定位结果。签到超时后 C01 先显示 Missing，再用 LoRa 查询状态和位置。用标签 ID 加事件或点名编号关联结果，携带采样时间或定位年龄。重试沿用原采样时间。 |
 | C01 haptics · 本地振动 | 新的 SOS、疑似摔倒及首次 Missing 各短振一次。马达异步排队，忙时保留后续告警。同一事件重传只补 ACK，持续失联沿用首次告警。Web 断开或 GPS 等待期间仍可本地提醒。 |
 | Web · 告警、位置与重连 | 显示标签 ID、事件类型、事件时间及 Received / Seen / Resolved。恢复签到只关闭 Missing，SOS 和疑似摔倒由辅导员处理。逐枚显示 Waiting / Fresh fix / Stale fix / No fix / No reply，保留上次有效位置的采样时间。重连同步开放告警和位置，按事件 ID 去重。C01 重启后恢复可用记录，无法恢复时明确提示历史缺口。补可访问的 Web 入口、源码链接和测试版本。 |

@@ -15,14 +15,11 @@
 
 BuddyGuard helps camp counselors notice when a camper falls behind or may need help. Campers wear screen-free tags. The counselor carries C01, which scans the tags' BLE heartbeats, uses LoRa P2P for field messages, and connects locally to the counselor's web interface over BLE. C01 can use Wi-Fi at base for device diagnostics and signed updates. See the [refined concept](docs/CONCEPT.md).
 
-## FIFO possible-fall development (1.6.17)
+## T01 fall confirmation · Firmware 1.6.18
 
-This branch adds timestamped 104 Hz IMU FIFO acquisition and a fixed-rule
-possible-fall detector. An impact alone no longer automatically sends SOS;
-manual button SOS stays immediate. See [implementation and fixed parameters](docs/FALL_DETECTION.md)
-and [validation](docs/VALIDATION.md). Both roles need compatible firmware for the
-new alert; the external Web client still needs event-kind-6 support. The earlier
-3.7 impact and power measurements below describe historical builds.
+A possible fall requires an impact, a supporting low-acceleration or rotation cue, and two continuous seconds of stillness at the end of a three-second observation window. The tag pulses its motor about once per second for up to ten seconds. A press of Wio USER confirms the wearer is OK and ends the prompt. At timeout the tag sends a separate Possible Fall alert and follows its ACK with a position or no-fix report. Outside this prompt, a long press sends a manual SOS.
+
+标签先观察冲击、转动或低重力线索及随后静止。判定疑似摔倒后每秒短振，10 秒内按 USER 表示安全。超时才发独立的摔倒告警，收到 ACK 后补定位或无定位结果。平时长按仍是手动 SOS。 [Implementation and bench commands](docs/FALL_DETECTION.md)
 
 ## Start here
 
@@ -32,13 +29,13 @@ new alert; the external Web client still needs event-kind-6 support. The earlier
 - [Firmware source map](firmware/README.md) links each feature to its code and build configuration.
 - [Bench validation](docs/VALIDATION.md) records the exact versions and tests for one tag and one counselor.
 
-## Current MVP · Firmware 1.6.16
+## Two-board MVP baseline · Firmware 1.6.16
 
-The live demo uses one student tag (T01) and one counselor gateway (C01). Both boards booted signed `1.6.16` images and reported `confirmed=1`.
+The November 22 integration run used one student tag (T01) and one counselor gateway (C01). Both boards booted signed `1.6.16` images and reported `confirmed=1`.
 
 - **Routine check-in.** Tags already broadcast BLE heartbeats. C01 reports online, missing and recovered states. When a heartbeat goes missing, C01 asks over LoRa for tag status. The status frames carry motion information. / 平时签到已经自动运行。C01 按 BLE 心跳判断在线、失联和恢复，失联后用 LoRa 查询标签状态。
 - **Roll-call GPS.** The browser requests a roll call over BLE. C01 then asks each tag it has seen since boot for one recent valid fix over LoRa and forwards each accepted fix as a BLE `TAG_POSITION` event. The two-board test returned a valid T01 fix, and the team confirmed the Web map updates. A tag with no fresh fix leaves its previous map position and timestamp in place. / 网页点名的 GPS 回传已实现。点一次名，标签通过 LoRa 回一次有效定位，由 C01 转给网页。[Web integration](docs/WEB_ROLL_CALL.md)
-- **IMU, SOS and gather.** T01 reports moving or still. A strong impact currently triggers the same SOS path as the Wio USER button. The bench tests verified button SOS and a GATHER request that started one short vibration with a LoRa ACK. / 当前 IMU 能判断动静和撞击，撞击会触发 SOS。摔倒识别是下一阶段。
+- **IMU, SOS and gather.** T01 reports moving or still. In that baseline, a strong impact triggered the same SOS path as the Wio USER button. The bench tests verified button SOS and a GATHER request that started one short vibration with a LoRa ACK. / 这一旧版台架基线中，撞击也会触发 SOS。
 - **GPS and fleet management.** Both boards obtained GPS fixes outdoors. C01's Wi-Fi telemetry upload to Memfault was verified independently of the Web BLE session.
 
 To reproduce the demo, build both roles using the [MVP handoff](docs/MVP_HARDWARE.md). Open the team's Web client in live BLE mode, connect to `BG-C01`, wait for T01 to appear online, and tap **Roll call** when the tag has a fresh fix. Look for a new **last-location time** even if the marker stays in the same place. The C01 USB command `bg locate` exercises the same LoRa path.
@@ -51,10 +48,10 @@ GPS reports are event-triggered. The tag sends a position over LoRa to C01, and 
 
 | Trigger / 触发事件 | Expected behavior / 行为 | Status / 进度 |
 | --- | --- | --- |
-| Possible fall / 疑似摔倒 | The tag sends the fall alert and its available GPS position. / 标签发出疑似摔倒告警，并回传可用位置。 | Fall classification and GPS reporting pending. / 摔倒判断与定位联动待做。 |
+| Possible fall / 疑似摔倒 | The tag sends the fall alert and its available GPS position. / 标签发出疑似摔倒告警，并回传可用位置。 | T01 confirmation and post-ACK GPS implemented in 1.6.18. C01/Web integration pending. / 标签端已实现，待 C01 和网页联测。 |
 | Missing check-in / 丢签到 | When BLE heartbeats time out, C01 requests the missing tag's position over LoRa. / BLE 心跳超时后，C01 用 LoRa 向对应标签查位置。 | LoRa status query is available. GPS request pending. / 已能查状态，查位置待接。 |
 | Web roll call / 网页点名 | C01 asks each enrolled tag for one position per roll call. / C01 逐个向已登记标签查一次位置。 | Verified with T01 and C01. / 单标签实测通过。 |
-| Manual SOS / 手动 SOS | The tag sends the SOS and its available GPS position. / 标签发出手动 SOS，并回传可用位置。 | Button SOS verified. GPS reporting pending. / 按键 SOS 已实测，定位联动待做。 |
+| Manual SOS / 手动 SOS | The tag sends the SOS and its available GPS position. / 标签发出手动 SOS，并回传可用位置。 | Button SOS verified on the baseline. T01 post-ACK GPS is implemented. / 旧版已验证按键 SOS，新版已实现标签端定位回传。 |
 
 Send the alert promptly while obtaining location. When a fresh fix or LoRa reply is unavailable, keep the last received location and timestamp visible and show the outcome. / 告警先发，定位有结果再更新。无新定位或无回包时，网页保留最近位置和时间，并显示本次结果。
 
@@ -65,7 +62,7 @@ Send the alert promptly while obtaining location. When a fresh fix or LoRa reply
 Complete the [3.11 MVP checkoff checklist](docs/MVP_CHECKOFF.md) before marking the demo ready. The checklist maps the implementation and bench tests to HRS/SRS and records the submission steps. / 按 [3.11 完成与验收清单](docs/MVP_CHECKOFF.md) 联调、实测和提交。
 
 - Provision T02 and T03, run the 30-minute three-tag offline test, and verify LoRa when a tag stops checking in or two tags send SOS during roll call. / 完成三标签离线联测，覆盖丢签到和双标签并发 SOS。
-- Add a distinct possible-fall alert, C01 haptics and incident GPS. Verify no-fix handling and browser disconnect/reconnect. / 补独立摔倒告警、辅导员短振和事件定位，复测无定位及网页重连。
+- Integrate T01 fall and incident GPS with C01 and the Web. Add counselor vibration and missing-check-in location requests. / 联调摔倒和事件定位，补辅导员短振及丢签到定位查询。
 - Verify signed Wi-Fi OTA through Memfault at base. Disconnect the Web BLE session before updating C01, then reconnect after confirmation. Publish the matching firmware, Web entry point and README, then submit the README PDF to Gradescope. / 基地通过 Memfault 做 Wi-Fi 签名更新。C01 更新前断开网页 BLE，确认新版本后重新连接。更新 GitHub 后从同一版 README 导出 PDF 提交。
 
 ## 3.6 Fleet Management submission
@@ -89,7 +86,7 @@ Follow [Getting started](docs/en/GETTING_STARTED.md) or [中文复现](docs/zh/G
 | `--role tag` / `--role counselor` | BLE presence, LoRa P2P and role-specific application behavior |
 | `--imu` | Optional LSM6DSO on a tag, with FIFO-based possible-fall detection |
 | `--gnss` | L76K receive and GPS fix status on either role |
-| `--tag-position` | Tag only, with `--gnss`. Replies to LoRa roll-call requests with a recent GPS fix |
+| `--tag-position` | Tag only, with `--gnss`. Replies to LoRa roll-call requests and follows acknowledged alerts with available position |
 | `--haptics` | Tag only. Enables the DRV2605L vibration driver for GATHER |
 | `--wifi` | MVP update profile for both roles. Enables Memfault diagnostics and signed Wi-Fi OTA at base |
 | `--fleet` | Memfault diagnostics with a USB host gateway when used without `--wifi` |

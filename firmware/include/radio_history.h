@@ -4,7 +4,7 @@
 #include "wire.h"
 enum { BG_RADIO_HISTORY_SIZE = 16 };
 struct bg_radio_history {
-	struct { uint16_t sequence; uint8_t type, tag; bool valid; } entries[BG_RADIO_HISTORY_SIZE];
+	struct { uint16_t sequence, session; uint8_t type, tag; bool valid; } entries[BG_RADIO_HISTORY_SIZE];
 	uint8_t next;
 };
 /* Validated business frames only. True means already reported; ACK it again.

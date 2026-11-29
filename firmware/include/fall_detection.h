@@ -43,6 +43,8 @@ struct bg_fall_config bg_fall_default_config(void);
 void bg_fall_init(struct bg_fall_detector *d, const struct bg_fall_config *config);
 /* Invalidates the candidate and requires fresh history; counters/cooldown survive. */
 void bg_fall_invalidate(struct bg_fall_detector *d);
+/* Discard history when the reminder motor can interfere with acquisition. */
+void bg_fall_suspend(struct bg_fall_detector *d);
 enum bg_fall_decision bg_fall_update(struct bg_fall_detector *d, const struct bg_fall_sample *s);
 const char *bg_fall_state_name(enum bg_fall_state state);
 const char *bg_fall_decision_name(enum bg_fall_decision decision);

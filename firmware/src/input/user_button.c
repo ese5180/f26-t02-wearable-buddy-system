@@ -2,11 +2,26 @@
 #include <zephyr/input/input.h>
 #include <zephyr/logging/log.h>
 #include <zephyr/sys/util.h>
+#include "fall_alert.h"
 #include "radio_link.h"
 #include "roster.h"
 #include "wire.h"
 
 LOG_MODULE_REGISTER(bg_user_button, LOG_LEVEL_INF);
+
+static bool prompt_press;
+
+static void user_press(struct input_event *event, void *user_data)
+{
+	ARG_UNUSED(user_data);
+	if (!IS_ENABLED(CONFIG_BUDDYGUARD_COUNSELOR) && event->type == INPUT_EV_KEY &&
+	    event->code == INPUT_BTN_0 && event->value) {
+		/* Retain this press's purpose when the derived long-press event arrives. */
+		prompt_press = bg_fall_alert_cancel();
+	}
+}
+
+INPUT_CALLBACK_DEFINE(DEVICE_DT_GET(DT_NODELABEL(wio_keys)), user_press, NULL);
 
 static void user_longpress(struct input_event *event, void *user_data)
 {
@@ -15,6 +30,9 @@ static void user_longpress(struct input_event *event, void *user_data)
 		return;
 	}
 	if (!IS_ENABLED(CONFIG_BUDDYGUARD_COUNSELOR)) {
+		if (prompt_press) {
+			return;
+		}
 		const int rc = bg_radio_sos();
 		LOG_INF("USER SOS queue result=%d", rc);
 		return;

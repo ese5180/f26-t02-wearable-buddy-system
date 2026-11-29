@@ -10,6 +10,7 @@
 #include <zephyr/shell/shell.h>
 #include <zephyr/sys/reboot.h>
 #include "presence.h"
+#include "fall_alert.h"
 #include "radio_link.h"
 #include "imu.h"
 #include "gnss.h"
@@ -28,6 +29,11 @@ static void fall_config_print(const struct shell *shell)
 
 static int fall_command(const struct shell *shell, size_t argc, char **argv)
 {
+    if (argc == 3 && !strcmp(argv[2], "prompt")) {
+        int rc = bg_fall_alert_start();
+        shell_print(shell, "fall prompt result=%d", rc);
+        return rc;
+    }
     if (argc == 3 && !strcmp(argv[2], "capture")) {
         int rc = bg_imu_capture_request();
         shell_print(shell, "capture request=%d; allow one acquisition cycle before dump", rc);
@@ -55,14 +61,15 @@ static int fall_command(const struct shell *shell, size_t argc, char **argv)
     }
     if (argc != 2) { return -EINVAL; }
     struct bg_imu_snapshot s = bg_imu_get();
-    shell_print(shell, "fall state=%s candidates=%u accepted=%u rejected=%u invalid=%u last=%s queue_rc=%d",
+    shell_print(shell, "fall state=%s candidates=%u accepted=%u rejected=%u invalid=%u last=%s prompt_rc=%d",
         bg_fall_state_name(s.fall_state), s.candidates, s.accepted, s.rejected, s.invalid,
-        bg_fall_decision_name(s.fall_result.decision), s.alert_queue_result);
+        bg_fall_decision_name(s.fall_result.decision), s.prompt_result);
     shell_print(shell, "fifo verified=%u rate_hz=104 accel_range_g=8 gyro_range_dps=1000 samples=%u errors=%u overflows=%u capture_skips=%u",
         s.fifo_configured, s.samples, s.fifo_errors, s.fifo_overflows, s.capture_skips);
     shell_print(shell, "last peak_mg=%u peak_rotation_dps=%u low_cue=%u rotation_cue=%u still_ms=%u",
         s.fall_result.peak_mg, s.fall_result.peak_rotation_dps,
         s.fall_result.low_cue, s.fall_result.rotation_cue, s.fall_result.still_ms);
+    shell_print(shell, "fall confirmation_pending=%u", bg_fall_alert_pending());
     fall_config_print(shell);
     return 0;
 }
@@ -163,7 +170,7 @@ static int cmd_bg(const struct shell *shell, size_t argc, char **argv)
 		shell_print(shell, "GATHER queue T%02lu result=%d", tag, rc);
 		return rc;
 	}
-	shell_error(shell, "bg status | radio | imu | fall [capture|dump] | gnss | vibrate | maintenance <0..600> | heartbeat <on|off> | sos | query <1..3> | gather <1..3> | locate | reboot");
+	shell_error(shell, "bg status | radio | imu | fall [prompt|capture|dump] | gnss | vibrate | maintenance <0..600> | heartbeat <on|off> | sos | query <1..3> | gather <1..3> | locate | reboot");
 	return -EINVAL;
 }
 

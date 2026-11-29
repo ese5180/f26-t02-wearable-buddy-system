@@ -14,7 +14,7 @@
 #include <zephyr/drivers/i2c.h>
 #include <zephyr/drivers/sensor.h>
 #include <zephyr/logging/log.h>
-#include "radio_link.h"
+#include "fall_alert.h"
 
 LOG_MODULE_REGISTER(bg_imu, LOG_LEVEL_INF);
 K_MUTEX_DEFINE(snapshot_lock);
@@ -185,6 +185,18 @@ static void process_sample(struct bg_imu_snapshot *sample, const struct bg_fall_
 	}
 	sample->motion = bg_motion_update(&filter, value->time_ms,
 					 sample->accel_mg, sample->gyro_mrad_s);
+	++sample->samples;
+	sample->available = true;
+	sample->last_error = 0;
+	sample->sampled_ms = k_uptime_get(); /* host freshness, not event timing */
+	/* The reminder motor can shake the IMU. Discard classifier history during the
+	 * prompt while retaining raw capture and ordinary motion reporting. */
+	if (bg_fall_alert_pending()) {
+		if (detector.initialized) {
+			bg_fall_suspend(&detector);
+		}
+		return;
+	}
 	uint32_t previous_candidates = detector.candidates;
 	enum bg_fall_decision decision = bg_fall_update(&detector, value);
 	if (detector.candidates != previous_candidates) {
@@ -193,17 +205,13 @@ static void process_sample(struct bg_imu_snapshot *sample, const struct bg_fall_
 				(unsigned long long)value->time_ms);
 	}
 	if (decision != BG_FALL_NONE) {
-		if (decision == BG_FALL_ACCEPTED) { sample->alert_queue_result = bg_radio_possible_fall(); }
+		if (decision == BG_FALL_ACCEPTED) { sample->prompt_result = bg_fall_alert_start(); }
 		LOG_INF("FALL decision=%s peak_mg=%u low=%u rotation=%u still_ms=%u",
 				bg_fall_decision_name(decision), detector.result.peak_mg,
 				detector.result.low_cue, detector.result.rotation_cue, detector.result.still_ms);
 		freeze_capture(sample);
 		if (decision == BG_FALL_INVALID_DATA) { ring_count = ring_next = 0; }
 	}
-	++sample->samples;
-	sample->available = true;
-	sample->last_error = 0;
-	sample->sampled_ms = k_uptime_get(); /* host freshness, not event timing */
 }
 
 static void recover_acquisition(struct bg_imu_snapshot *sample, int rc)

@@ -50,13 +50,18 @@ static int send_packet(uint8_t *frame, uint32_t size)
 int bg_radio_driver_send(uint8_t *frame) { return send_packet(frame, FRAME_SIZE); }
 int bg_radio_driver_send_position(uint8_t *frame) { return send_packet(frame, BG_POSITION_FRAME_SIZE); }
 
+int bg_radio_driver_send_incident_position(uint8_t *frame)
+{
+	return send_packet(frame, BG_INCIDENT_POSITION_FRAME_SIZE);
+}
+
 int bg_radio_driver_receive(uint8_t *frame, k_timeout_t timeout, int16_t *rssi, int8_t *snr)
 {
 	int rc = set_mode(false);
 	if (rc) {
 		return rc;
 	}
-	return lora_recv(radio, frame, BG_POSITION_FRAME_SIZE, timeout, rssi, snr);
+	return lora_recv(radio, frame, BG_INCIDENT_POSITION_FRAME_SIZE, timeout, rssi, snr);
 }
 
 int bg_radio_driver_init(void)

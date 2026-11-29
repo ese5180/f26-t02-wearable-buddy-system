@@ -1,7 +1,6 @@
 # FIFO acquisition and possible-fall detection
 
-Development branch: `codex/fifo-fall-detection`, based on MVP commit `74d4606`.
-Firmware version: **1.6.17**. This is a fixed-rule prototype, not a validated fall classifier.
+The FIFO classifier came from `2754437` (1.6.17). The **1.6.18** tag adds a local confirmation prompt. Thresholds still require testing with the final enclosure.
 Manual SOS remains independent. Only tags with an available IMU can run automatic detection.
 
 ## Acquisition and timing
@@ -50,15 +49,14 @@ those requires changing conversion/timing validation and retesting.
 | Observation window | 3000 ms after the candidate |
 | Settling allowance | First 500 ms excluded from stillness confirmation |
 | Stillness | Acceleration magnitude 850–1150 mg inclusive AND angular speed < 20 degrees/s |
-| Required stillness | At least one continuous 1000 ms interval within the remaining observation window |
+| Required stillness | Continuous 2000 ms immediately before the observation window ends |
 | Cooldown | 5000 ms after acceptance/rejection |
 
 A possible fall requires **impact AND (low-acceleration OR rotation support) AND
 sustained stillness**. The decision is issued at the end of the observation
 window, even if the conditions were satisfied earlier. Subsequent impacts during
 that window update the recorded peak but do not restart the deadline. Quiet
-intervals separated by movement do not add up. The longest continuous quiet
-interval counts; later movement does not erase an already observed interval.
+intervals separated by movement do not add up. Renewed motion before the decision resets the qualifying quiet interval.
 A sample gap above 30 ms or non-increasing time invalidates a candidate.
 
 States: WARMUP, MONITORING, OBSERVING, COOLDOWN. Reasons: POSSIBLE_FALL,
@@ -66,6 +64,14 @@ NO_SUPPORTING_CUE, NOT_STILL, INVALID_DATA. The old impact helper remains availa
 for historical tests, but the new IMU path no longer sends SOS directly on impact.
 If the optional Saleae marker exists, it pulses for a candidate, not a confirmed
 fall. The GPS profile retains its existing D0 pin reservation.
+
+## Local confirmation / 标签确认
+
+The accepted candidate starts a ten-second countdown with about one short motor pulse per second. A debounced Wio USER press before expiry confirms the wearer is OK and cancels the alert. Holding that same press does not generate a second event. A long press outside the confirmation window still sends manual SOS. IMU acquisition continues while classification is paused to avoid re-triggering on the motor.
+
+At timeout the tag queues one Possible Fall frame with the existing bounded LoRa retries. A boot-session field and sequence identify the alert across retries. After C01 acknowledges either a fall or manual SOS, the tag sends a separate incident position with the matching session and sequence, fix age, or a no-fix sentinel. Roll-call position packets keep their existing format. The matching C01 firmware accepts the new packet. The Web still needs end-to-end validation and a separate no-fix display.
+
+`bg fall prompt` starts the confirmation path directly for a bench test. Use it once with a physical Wio press, and once without a press. It does not exercise the classifier.
 
 ## Captures and USB commands
 
@@ -85,9 +91,7 @@ bg fall dump
 ```
 
 `bg fall` prints the fixed parameters, verified configuration flag, sample/error
-counts, detector state, last result and last accepted event's radio queue result.
-`queue_rc=0` means enqueue succeeded, not that a counselor received it; before any
-accepted event it is just the initialized value. Radio receipt needs its own test.
+counts, detector state, last result and confirmation status. `prompt_rc=0` after an accepted classification means the prompt started. Check the timeout, radio TX and ACK logs separately.
 
 A finished decision automatically freezes the recent history. `bg fall capture`
 requests a snapshot of the current ring for ordinary-motion trials; allow at least
@@ -124,8 +128,9 @@ LoRa message **9**, `BG_RADIO_POSSIBLE_FALL`, uses the existing 12-byte event fr
 The message sequence remains unchanged across the bounded three-attempt exchange.
 It requires an ACK with byte 5 equal to 9; an untyped or SOS ACK cannot confirm it.
 The counselor ACKs duplicate packets but records one event through the existing
-bounded `(tag, type, sequence)` history. This is not authentication or protection
-against replay across resets. Both roles need updated firmware.
+bounded `(tag, type, session, sequence)` history. The session is at bytes 10–11;
+the ACK echoes it. This handles ordinary retransmits and reboot-related duplicates.
+Link authentication is a separate requirement. Both roles need compatible firmware.
 
 The counselor GATT service adds **event kind 6**, POSSIBLE_FALL, in the existing
 20-byte event layout: version at 0, kind at 1, tag at 2, reserved value at 3,
@@ -136,7 +141,10 @@ original physical impact time. Manual SOS remains kind 2.
 
 The external Web client must add kind-6 decoding and a distinct “Possible fall”
 label. Its source is not in this repository; no browser UI change is claimed.
-This change does not add incident GPS or counselor vibration.
+The incident position uses LoRa type 10 with the same 16-byte layout as the
+roll-call position packet (type 7) followed by the two-byte boot session.
+C01 checks the matching alert before forwarding a valid fix. Counselor vibration
+and a Web no-fix indication remain pending.
 
 ## Verification and limitations
 

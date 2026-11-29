@@ -63,6 +63,9 @@ bool bg_radio_exchange_accept(struct bg_radio_exchange *e,
 		(frame[5] != 0 || e->frame[3] == BG_RADIO_GATHER || e->frame[3] == BG_RADIO_POSSIBLE_FALL)) {
 		return false;
 	}
+	if (bg_radio_is_alert(e->frame[3]) && sys_get_le16(frame + 10) != sys_get_le16(e->frame + 10)) {
+		return false;
+	}
 	e->active = false;
 	return true;
 }

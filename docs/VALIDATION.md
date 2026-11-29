@@ -1,6 +1,27 @@
 # Bench validation / 实板验证摘要
 
 
+## T01 fall confirmation, 2026-11-29
+
+The included FIFO commit `2754437` was integrated, then the tag and counselor
+`1.6.18` Wi-Fi images were built and verified with the Team 2 public key.
+T01 was backed up and installed through the MCUboot secondary slot over USB.
+The actual board passed trial boot and reported `confirmed=1`. C01's image was
+built for the updated wire protocol and remains available for a separate bench run.
+
+| Check | Observed result |
+| --- | --- |
+| IMU and GPS | T01 verified the 104 Hz FIFO with zero errors/overflows in the sampled run. GNSS was receiving valid UART sentences and reported `NO_FIX` at the bench. |
+| Confirmation timeout | `bg fall prompt` started a real countdown on T01. After 10 s the tag queued one Possible Fall and transmitted type 9 three times using one sequence. The bench had no C01 ACK. |
+| Physical cancellation | Wio USER cancelled the countdown after 3.6 s. No timeout, Possible Fall TX or manual SOS appeared in the observation window. |
+| Manual SOS | Wio USER long press outside the prompt queued SOS and transmitted LoRa type 3. An earlier reset in this session reported HardFault. The local dump places the interrupted thread in the IMU I²C path; root cause is unresolved. |
+| Repeat checks | Three further physical cancels and two unattended timeouts completed. The two unattended prompts ended with the original boot still running, `confirmed=1`, and zero FIFO errors/overflows. |
+| Host checks | Classifier/FIFO and protocol tests passed under UBSan. Tests cover renewed motion before the stillness deadline, phased cues, ACK/session matching and incident position encoding. A host test of the confirmation worker also checked repeating pulses, cancel, one escalation and retry after a full queue. |
+
+The USB prompt exercises the real countdown, motor and wireless queue. A
+controlled fall fixture on the enclosed tag, C01 receipt/ACK and incident
+location, Web handling and 3-tag testing remain to be run together.
+
 ## Code cleanup, 2026-11-29
 
 The IMU worker now delegates FIFO batch reads, sample processing, and acquisition
