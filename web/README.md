@@ -1,0 +1,59 @@
+# BuddyGuard Web client · 网页端
+
+`index.html` is the counselor's computer view. It connects to `BG-C01` over Web Bluetooth, shows each tag's state and last GPS fix on a map, raises a full-screen alarm for SOS and Possible Fall, and sends roll call, gather and alert-handling commands. The wire format is in [WEB_ROLL_CALL.md](../docs/WEB_ROLL_CALL.md). / 电脑端网页：通过 Web Bluetooth 连接 C01，显示标签状态和定位，SOS 与疑似摔倒全屏报警，并发送点名、集合和告警处理命令。
+
+Version: `web 1.3 · 2026-11-29` (shown next to the page title). Tested against C01 `1.6.20` and T01 `1.6.18`.
+
+## Run
+
+Web Bluetooth needs Chrome or Edge on a secure origin, and `http://127.0.0.1` counts as one. Opening the file directly (`file://`) or using Safari does not work.
+
+```sh
+cd web
+python3 -m http.server 8001 --bind 127.0.0.1
+# open http://127.0.0.1:8001/ in Chrome
+```
+
+1. Click **连接 C01**, pick `BG-C01`, accept the macOS pairing prompt.
+2. Wait for **已连接**. The page logs each step: ① GATT connect → ② services → ③ characteristics → ④ encrypted Event subscription → ⑤ SYNC → ⑥ SYNC_DONE.
+3. Roll call and gather unlock only after SYNC_DONE.
+
+C01 accepts one central at a time. Close other tabs, phones or nRF Connect sessions first.
+
+## What it does
+
+| Area | Behavior |
+| --- | --- |
+| Session | Discovers Service/Control/Event, subscribes to Event (encrypted), writes SYNC with the last boot/event IDs and waits for kind 4 before enabling controls. |
+| Recovery | An unexpected disconnect raises a notification and a red bar, drops the old characteristic listeners and retries (1, 2, 4, 8, 15, 30 s), repeating discovery, subscription and SYNC with the saved cursor. Chrome on macOS forgets the device a few minutes after its last scan and then fails at once with `no longer in range`; the page stops retrying and **重新连接 C01** opens the chooser so one pick restores the session. A failed subscription disconnects at once so C01 resumes advertising, and shows the bond-reset steps. |
+| History | Replayed history is deduplicated by `boot:event`. SYNC_DONE 1 (gap) or 2 (C01 restarted) shows a banner. |
+| Tags | TAG_STATE snapshots every 5 s: not seen, online, Missing, recovered, maintenance. Missing also shows LoRa reachability (kind 8) and the Missing position status (kind 7, source 3). |
+| Alerts | SOS (kind 2) and Possible Fall (kind 6) raise a full-screen alarm, siren, title flash and system notification. Missing gives a notification and a short beep. Sync replays are marked 重连后补收. |
+| Alert lifecycle | **我知道了** sends op 4 SEEN; **已解决** sends op 5 RESOLVED, both with the alert's event ID and boot ID. Kind 9 from C01 marks the alert seen/resolved on every client. |
+| Location | TAG_POSITION (kind 5) updates the map marker, trail and fix age. POSITION_STATUS (kind 7) shows waiting, fresh, stale, no fix or no reply for roll call and each alert. |
+| Roll call | `01 03 00 00` + new request ID. Each tag row shows replied / no reply / waiting. |
+| Gather | `01 02 <tag> 00` + new request ID. Shows queued, started, no ACK or rejected. |
+| Testing | **演示数据** replays example frames. **模拟收到摔倒信号** or the **F** key injects a local fall + position without touching C01. |
+
+## Pairing recovery
+
+If subscription fails with `GATT operation failed for unknown reason`, the Mac and C01 disagree on the bond:
+
+1. C01 USB console: `bg_ble disconnect`, then `bg_ble forget all` and wait for `ble forget result=0`.
+2. macOS Bluetooth settings: forget `BG-C01` if it is listed.
+3. Wait a few seconds, then click **连接 C01** again and accept pairing.
+
+## Tests
+
+[tests/web/test_web_ble.py](../tests/web/test_web_ble.py) drives the page in headless Chromium with a mocked C01 that validates Control frames like `app_ble.c`. It covers SYNC gating, roll call, gather, SOS and fall alarms, op 4/5 with kind 9, maintenance, kind 7/8 display, automatic reconnect with the saved cursor, the gap banner, subscription-failure disconnect and the offline map fallback.
+
+```sh
+pip install playwright && python -m playwright install chromium
+python3 tests/web/test_web_ble.py
+```
+
+Live results with the boards are recorded in [VALIDATION.md](../docs/VALIDATION.md).
+
+## Privacy
+
+Positions stay in the browser tab; nothing is uploaded. Map tiles come from OpenStreetMap and Leaflet from unpkg; without network the page draws positions on a plain canvas. Use test coordinates when sharing logs or screenshots.

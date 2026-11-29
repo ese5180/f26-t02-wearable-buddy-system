@@ -1,6 +1,60 @@
 # Bench validation / 实板验证摘要
 
 
+## Web client with C01 1.6.20, live, 2026-11-29
+
+Chrome on macOS, `web 1.2` then `web 1.3`, C01 `1.6.20`. T01 was away, so a
+second board (`E0:72:A1:D8:3D:60`, still on tag `1.6.6` with `tag=1`, no
+IMU, GPS or motor attached) stood in as T01. Commands were sent over the USB
+consoles; the Web page was read from the browser.
+
+| Check | Observed result |
+| --- | --- |
+| Pairing and SYNC | `bg_ble status`: `security=2 bonds=1`. Event subscribed, SYNC_DONE 0, roll call and gather enabled only afterwards. |
+| Maintenance | After the tag rebooted, TAG_STATE 4 showed 维护中 without an alarm; `bg maintenance 0` produced ONLINE. |
+| SOS | `bg sos` → LoRa ACK on attempt 1 → full-screen alarm and notification on the Web. POSITION_STATUS went waiting → no reply (no position responder on 1.6.6). **我知道了** sent op 4 and C01 answered ALERT_STATE seen; **已解决** sent op 5 and C01 answered resolved. |
+| Roll call | `01 03 00 00` accepted; POSITION_STATUS waiting → no reply; the tag row showed 点名：标签没回复. |
+| Gather | GATHER_RESULT QUEUED → NO_ACK. The 1.6.6 board logged `queries=0`, so it never handled the request. Retest on a current tag build. |
+| Missing | `bg heartbeat off`: MISSING 9.5 s after the last heartbeat (limit 11 s). LoRa reachability reply, Missing position status no reply, notification sent. `bg heartbeat on`: RECOVERED. |
+| Link drop | `bg_ble disconnect` on C01: `web 1.2` retried `gatt.connect()` six times and each failed at once with `Bluetooth Device is no longer in range.` Chrome on macOS needs a new scan. `web 1.3` stops retrying, notifies and opens the chooser from the red bar. With `web 1.3`, an SOS sent while the page was offline appeared after the next connection marked 重连后补收, with its position status. Two minutes after a chooser scan, a second `bg_ble disconnect` reconnected on its own in about 2 s: re-subscribed, sent SYNC with boot `0x5ED2277D` and event 21, ignored the already-handled alert and returned SYNC_DONE 0. |
+| Not covered | Possible Fall (no `bg fall` on 1.6.6, no IMU), real GPS fixes, motor cues. |
+
+**Memfault upload versus the Web BLE link (C01 1.6.20, on campus).** While
+the encrypted Web link was up, every 30 s cloud cycle reached the upload
+(Wi-Fi associated and SNTP succeeded) but failed with `mflt: Failed to
+connect socket, errno=113` (Zephyr `ECONNABORTED`, the TLS connection was
+aborted). In the same milliseconds BLE logged `bt_host_crypto: AES encryption
+failed -141` (`PSA_ERROR_INSUFFICIENT_MEMORY`), so HTTPS and BLE appear to
+exhaust the shared mbedTLS/PSA heap together. `mflt get_latest_url` with the
+link up printed `Checking for app update over HTTPS` and the board reset by
+hardware watchdog (`get_reboot_reason` 0x8005, no coredump). After that reboot,
+with no Web client connected, C01 uploaded telemetry and reported `Wi-Fi OTA
+check result=0` twice. The restart before 14:01 was stored as HardFault
+(0x9400), also without a coredump; the 12:38 restart was not captured.
+Until this is fixed, disconnect the Web page before Memfault uploads or OTA.
+
+Other observations: the 1.6.6 board's LoRa counters froze after about
+85 minutes (an SOS stayed queued) and recovered after `bg reboot`.
+
+## Web client 1.2–1.3, mocked, 2026-11-29
+
+`web/index.html` (`web 1.3 · 2026-11-29`) passed the browser suite in
+`tests/web/test_web_ble.py` in headless Chromium. The mocked C01 rejects
+Control writes the way `app_ble.c` does: wrong length or version, op outside
+1–5, request ID 0, a tag byte on any op except GATHER, writes before the
+Event subscription, non-SYNC ops before SYNC, and op 4/5 with an unknown
+alert or another boot ID.
+
+| Check | Mocked result |
+| --- | --- |
+| Session | Two subscription attempts, SYNC with the stored cursor, controls locked until SYNC_DONE. A failed subscription disconnects instead of holding the link. |
+| Recovery | After a link drop the page reconnected without the device chooser, kept one Event listener and sent SYNC with the last boot and event IDs. A manual disconnect did not auto-reconnect; **重新连接** restored the session. A new C01 boot returned SYNC_DONE 2 and the gap banner appeared. |
+| Alerts | SOS and Possible Fall each raised the alarm and a notification. **我知道了** sent op 4 and **已解决** sent op 5 with the alert's boot ID; kind 9 updated both alerts. Missing sent a notification. Sync replays did not repeat notifications. |
+| Status | Maintenance (TAG_STATE 4) showed without an alarm. Kind 7 and 8 showed position status and LoRa reachability on the tag row. |
+| Roll call and gather | Roll call wrote `01 03 00 00` with a fresh request ID each time. Gather wrote `01 02 01 00` and showed QUEUED then STARTED. |
+
+The live run with C01 `1.6.20` and T01 `1.6.18` is recorded separately.
+
 ## C01 BLE reconnect and recovery, 2026-11-29
 
 C01 `1.6.20` built and verified with the Team 2 public key. After a backed-up

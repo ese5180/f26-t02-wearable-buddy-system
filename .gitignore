@@ -6,6 +6,7 @@ artifacts/
 evidence/
 tests/*
 !tests/fall_detection/
+!tests/web/
 local/
 *.pyc
 __pycache__/

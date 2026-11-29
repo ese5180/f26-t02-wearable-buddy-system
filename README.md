@@ -33,10 +33,11 @@ See the [bench evidence](docs/VALIDATION.md), [fall-confirmation design](docs/FA
 - [Documentation index](docs/README.md) lists the English and Chinese setup, firmware and demo guides.
 - [Firmware source map](firmware/README.md) links each feature to its code and build configuration.
 - [Bench validation](docs/VALIDATION.md) records the exact versions and tests for one tag and one counselor.
+- [Web client](web/README.md) is the counselor's computer view of C01 over Web Bluetooth: map, alarms, roll call and gather.
 
 ## MVP demo / 演示入口
 
-Use the [MVP hardware guide](docs/MVP_HARDWARE.md) to build both roles. Connect the Web client to `BG-C01`, subscribe to Event, send SYNC and wait for SYNC_DONE. For roll call, get a fresh tag GPS fix, click once and check the marker's last-fix time. The C01 USB command `bg locate` exercises the same LoRa path.
+Use the [MVP hardware guide](docs/MVP_HARDWARE.md) to build both roles. Serve [web/index.html](web/README.md#run) from `127.0.0.1` in Chrome and click **连接 C01**. The page subscribes to Event, sends SYNC and unlocks roll call and gather after SYNC_DONE; it reconnects on its own after a drop. For roll call, get a fresh tag GPS fix, click once and check the marker's last-fix time. The C01 USB command `bg locate` exercises the same LoRa path.
 
 ### Location triggers / 定位发送条件
 
@@ -117,6 +118,8 @@ Build and sign with [scripts/build.py](scripts/build.py). Existing team boards u
 | [firmware/](firmware/) | Zephyr application, board configuration and MCUboot configuration |
 | [scripts/](scripts/) | Build, flash backup, initial provisioning and recovery bootloader install |
 | [tools/](tools/) | BLE update, serial console, Wi-Fi provisioning, USB telemetry gateway and UART recovery |
+| [tests/](tests/) | Host tests for fall detection and protocol; browser tests for the Web client |
+| [web/](web/) | Counselor Web client (Web Bluetooth to C01) |
 | [docs/](docs/) | Project timeline, setup and implementation guides, validation and submissions |
 | [keys/](keys/) and [patches/](patches/) | Team public verification key and dependency patches |
 
