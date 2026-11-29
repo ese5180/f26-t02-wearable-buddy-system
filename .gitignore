@@ -4,7 +4,8 @@ build*/
 artifacts/
 # Local experiments/history are not part of the reproduction package.
 evidence/
-tests/
+tests/*
+!tests/fall_detection/
 local/
 *.pyc
 __pycache__/

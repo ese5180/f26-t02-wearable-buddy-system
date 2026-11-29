@@ -1,0 +1,189 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+#include <string.h>
+#include "fall_detection.h"
+
+/* Fixed timing bounds, separate from the configurable cue duration. */
+enum {
+	CUE_BEFORE_MS = 1000,
+	ROTATION_AFTER_MS = 500,
+	MAX_SAMPLE_GAP_MS = 30,
+};
+
+struct bg_fall_config bg_fall_default_config(void)
+{
+#ifdef CONFIG_BUDDYGUARD_FALL_IMPACT_MG
+	return (struct bg_fall_config) {
+		.pre_ms = CONFIG_BUDDYGUARD_FALL_PRE_MS,
+		.post_ms = CONFIG_BUDDYGUARD_FALL_POST_MS,
+		.impact_mg = CONFIG_BUDDYGUARD_FALL_IMPACT_MG,
+		.low_mg = CONFIG_BUDDYGUARD_FALL_LOW_MG,
+		.cue_ms = CONFIG_BUDDYGUARD_FALL_CUE_MS,
+		.rotation_dps = CONFIG_BUDDYGUARD_FALL_ROTATION_DPS,
+		.settling_ms = CONFIG_BUDDYGUARD_FALL_SETTLING_MS,
+		.still_ms = CONFIG_BUDDYGUARD_FALL_STILL_MS,
+		.still_band_mg = CONFIG_BUDDYGUARD_FALL_STILL_BAND_MG,
+		.still_dps = CONFIG_BUDDYGUARD_FALL_STILL_DPS,
+		.cooldown_ms = CONFIG_BUDDYGUARD_FALL_COOLDOWN_MS,
+	};
+#else
+	return (struct bg_fall_config) {
+		.pre_ms = 2000,
+		.post_ms = 3000,
+		.impact_mg = 2500,
+		.low_mg = 600,
+		.cue_ms = 50,
+		.rotation_dps = 150,
+		.settling_ms = 500,
+		.still_ms = 1000,
+		.still_band_mg = 150,
+		.still_dps = 20,
+		.cooldown_ms = 5000,
+	};
+#endif
+}
+
+static uint32_t magnitude(const int16_t v[3])
+{
+	uint64_t n = 0;
+	for (unsigned i = 0; i < 3; ++i) { n += (int64_t)v[i] * v[i]; }
+	/* Integer square root, identical on host and MCU. */
+	uint64_t root = 0, bit = (uint64_t)1 << 62;
+	while (bit > n) { bit >>= 2; }
+	while (bit) {
+		if (n >= root + bit) { n -= root + bit; root = (root >> 1) + bit; }
+		else { root >>= 1; }
+		bit >>= 2;
+	}
+	return (uint32_t)root;
+}
+
+void bg_fall_init(struct bg_fall_detector *d, const struct bg_fall_config *config)
+{
+	struct bg_fall_config saved = *config;
+	memset(d, 0, sizeof(*d));
+	d->config = saved;
+}
+
+void bg_fall_invalidate(struct bg_fall_detector *d)
+{
+	++d->invalid;
+	if (d->state == BG_FALL_OBSERVING) {
+		d->result.decision = BG_FALL_INVALID_DATA;
+		++d->rejected;
+	}
+	d->initialized = false;
+	d->low = (struct bg_fall_cue) {0};
+	d->rotation = (struct bg_fall_cue) {0};
+	d->still_active = false;
+	d->state = BG_FALL_WARMUP;
+}
+
+/* A cue is a continuous run, never a sum of disconnected single samples. */
+static void update_cue(struct bg_fall_cue *cue, bool condition, uint64_t now,
+		       uint32_t duration)
+{
+	if (!condition) {
+		cue->active = false;
+		return;
+	}
+	if (!cue->active) {
+		cue->start_ms = now;
+		cue->active = true;
+	}
+	if (now - cue->start_ms >= duration) {
+		cue->valid = true;
+		cue->end_ms = now;
+	}
+}
+
+/* The whole qualifying duration must fit in the second before impact.
+ * Post-impact rotation is checked only through impact + 500 ms by the caller. */
+static bool cue_supports_impact(const struct bg_fall_cue *cue, uint64_t impact_ms,
+			       uint32_t duration)
+{
+	return cue->valid && cue->end_ms + CUE_BEFORE_MS >= impact_ms + duration;
+}
+
+enum bg_fall_decision bg_fall_update(struct bg_fall_detector *d, const struct bg_fall_sample *s)
+{
+	const struct bg_fall_config *c = &d->config;
+	uint64_t t = s->time_ms;
+	if (d->initialized && (t <= d->last_ms || t - d->last_ms > MAX_SAMPLE_GAP_MS)) {
+		bg_fall_invalidate(d);
+		/* Do not consume an out-of-order or discontinuous sample as evidence. */
+		return BG_FALL_INVALID_DATA;
+	}
+	if (!d->initialized) {
+		d->first_ms = t;
+		d->initialized = true;
+	}
+	d->last_ms = t;
+	uint32_t a = magnitude(s->accel_mg);
+	uint32_t g = (uint32_t)((uint64_t)magnitude(s->gyro_mrad_s) * 180000 / 3141593);
+	update_cue(&d->low, a < c->low_mg, t, c->cue_ms);
+	update_cue(&d->rotation, g > c->rotation_dps, t, c->cue_ms);
+	if (d->state == BG_FALL_WARMUP && t - d->first_ms >= c->pre_ms) {
+		d->state = t < d->cooldown_until ? BG_FALL_COOLDOWN : BG_FALL_MONITORING;
+	}
+	if (d->state == BG_FALL_COOLDOWN && t >= d->cooldown_until) { d->state = BG_FALL_MONITORING; }
+	if (d->state == BG_FALL_MONITORING && a >= c->impact_mg) {
+		d->impact_ms = t;
+		d->state = BG_FALL_OBSERVING;
+		++d->candidates;
+		d->still_active = false;
+		d->result = (struct bg_fall_result) {
+			.impact_ms = t, .peak_mg = a, .peak_rotation_dps = g,
+			.low_cue = cue_supports_impact(&d->low, t, c->cue_ms),
+			.rotation_cue = cue_supports_impact(&d->rotation, t, c->cue_ms),
+		};
+	}
+	if (d->state != BG_FALL_OBSERVING) { return BG_FALL_NONE; }
+	uint64_t elapsed = t - d->impact_ms;
+	if (a > d->result.peak_mg) { d->result.peak_mg = a; }
+	if (g > d->result.peak_rotation_dps) { d->result.peak_rotation_dps = g; }
+	if (elapsed <= ROTATION_AFTER_MS && cue_supports_impact(&d->rotation, d->impact_ms, c->cue_ms)) {
+		d->result.rotation_cue = true;
+	}
+	bool still = elapsed >= c->settling_ms && a >= 1000 - c->still_band_mg &&
+		a <= 1000 + c->still_band_mg && g < c->still_dps;
+	if (still) {
+		if (!d->still_active) { d->still_start = t; d->still_active = true; }
+		uint32_t duration = (uint32_t)(t - d->still_start);
+		if (duration > d->result.still_ms) { d->result.still_ms = duration; }
+	} else { d->still_active = false; }
+	if (elapsed < c->post_ms) { return BG_FALL_NONE; }
+	if (!d->result.low_cue && !d->result.rotation_cue) {
+		d->result.decision = BG_FALL_NO_CUE;
+	} else if (d->result.still_ms < c->still_ms) {
+		d->result.decision = BG_FALL_NOT_STILL;
+	} else {
+		d->result.decision = BG_FALL_ACCEPTED;
+	}
+	if (d->result.decision == BG_FALL_ACCEPTED) { ++d->accepted; }
+	else { ++d->rejected; }
+	d->state = BG_FALL_COOLDOWN;
+	d->cooldown_until = t + c->cooldown_ms;
+	return d->result.decision;
+}
+
+const char *bg_fall_state_name(enum bg_fall_state s)
+{
+	switch (s) {
+	case BG_FALL_WARMUP: return "WARMUP";
+	case BG_FALL_MONITORING: return "MONITORING";
+	case BG_FALL_OBSERVING: return "OBSERVING";
+	case BG_FALL_COOLDOWN: return "COOLDOWN";
+	default: return "UNKNOWN";
+	}
+}
+const char *bg_fall_decision_name(enum bg_fall_decision d)
+{
+	switch (d) {
+	case BG_FALL_NONE: return "NONE";
+	case BG_FALL_ACCEPTED: return "POSSIBLE_FALL";
+	case BG_FALL_NO_CUE: return "NO_SUPPORTING_CUE";
+	case BG_FALL_NOT_STILL: return "NOT_STILL";
+	case BG_FALL_INVALID_DATA: return "INVALID_DATA";
+	default: return "UNKNOWN";
+	}
+}

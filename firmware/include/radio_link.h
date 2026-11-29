@@ -5,6 +5,7 @@
  * 看门狗启动后初始化；命令先排队，送达结果由无线线程报告。 */
 int bg_radio_init(void);
 int bg_radio_sos(void);
+int bg_radio_possible_fall(void);
 int bg_radio_query(uint8_t tag);
 int bg_radio_gather(uint8_t tag);
 int bg_radio_gather_for_app(uint8_t tag, uint32_t request);

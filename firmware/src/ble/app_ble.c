@@ -17,7 +17,7 @@ LOG_MODULE_REGISTER(bg_app, LOG_LEVEL_INF);
 
 enum { VERSION = 1, CONTROL_SIZE = 16, EVENT_SIZE = 20 };
 enum { SYNC = 1, GATHER = 2, ROLL_CALL = 3 };
-enum { TAG_STATE = 1, SOS, GATHER_RESULT, SYNC_DONE, TAG_POSITION };
+enum { TAG_STATE = 1, SOS, GATHER_RESULT, SYNC_DONE, TAG_POSITION, POSSIBLE_FALL = 6 };
 
 struct event {
 	int64_t time_ms;
@@ -325,6 +325,14 @@ void bg_app_sos(uint8_t tag)
 	k_mutex_lock(&app_lock, K_FOREVER);
 	record_event(&e);
 	k_mutex_unlock(&app_lock);
+}
+
+void bg_app_possible_fall(uint8_t tag)
+{
+    struct event e = { .time_ms = k_uptime_get(), .kind = POSSIBLE_FALL, .tag = tag };
+    k_mutex_lock(&app_lock, K_FOREVER);
+    record_event(&e);
+    k_mutex_unlock(&app_lock);
 }
 
 void bg_app_gather_done(uint8_t tag, uint32_t request, enum bg_app_gather_result result)

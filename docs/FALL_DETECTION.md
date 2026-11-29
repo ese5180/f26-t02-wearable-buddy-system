@@ -1,0 +1,156 @@
+# FIFO acquisition and possible-fall detection
+
+Development branch: `codex/fifo-fall-detection`, based on MVP commit `74d4606`.
+Firmware version: **1.6.17**. This is a fixed-rule prototype, not a validated fall classifier.
+Manual SOS remains independent. Only tags with an available IMU can run automatic detection.
+
+## Acquisition and timing
+
+The pinned Zephyr LSM6DSO driver initializes FIFO bypass mode. After its deferred
+initialization, `lsm6dso_fifo.c` becomes the sole acquisition owner. It configures
+104 Hz accelerometer and gyro acquisition/batching, ±8 g and ±1000 degrees/s,
+continuous uncompressed FIFO, and a hardware timestamp in each time slot.
+The 40 ms worker polls and drains complete seven-byte tagged FIFO words over the
+existing I2C connection; no interrupt wire is needed. No other application code
+calls `sensor_sample_fetch()` or changes these settings afterward.
+
+The decoder groups acceleration, angular velocity and timestamp by the two-bit
+FIFO time-slot counter. It accepts either sensor order and batches split across
+MCU reads. The sensor's 25 us timestamp ticks, including uint32 wraparound, determine
+successive sample times. The first timestamp is anchored to MCU uptime at FIFO
+configuration; that absolute offset is approximate. Sample intervals are sensor
+derived, not the time USB prints a line. Host receipt time separately controls
+snapshot freshness. Angular velocity is reported in mrad/s, not orientation angle.
+
+Configuration registers are read back. Unknown tags, duplicate/missing slot
+members, skipped slot counters, invalid samples, timestamp intervals outside
+7.5–12.5 ms, I2C failures, and current/latched FIFO overrun invalidate the stream.
+A service backlog above 60 FIFO words is conservatively treated as overflow even
+if the hardware has not filled. No paired samples for 200 ms is a stalled stream.
+The worker flushes/reconfigures FIFO and requires fresh history; it does not
+classify missing data as stillness. Counters survive recovery. The decoder's
+validity checks are not a payload checksum or a guarantee against all I2C corruption.
+
+References: ST [AN5192](https://www.st.com/resource/en/application_note/an5192-lsm6dso-alwayson-3d-accelerometer-and-3d-gyroscope-stmicroelectronics.pdf),
+sections 9.4, 9.5 and 9.11, and the register definitions in the pinned
+`modules/hal/st/sensor/stmemsc/lsm6dso_STdC/driver/lsm6dso_reg.h`.
+
+## Fixed initial rules
+
+Values are build-time Kconfig constants. There is no runtime setter or adaptation.
+Rates/ranges are fixed in the FIFO driver and matching devicetree overlay; changing
+those requires changing conversion/timing validation and retesting.
+
+| Rule | Initial value |
+| --- | --- |
+| History/warmup | 2000 ms of continuous valid samples |
+| Candidate | Total acceleration magnitude >= 2500 mg, including gravity |
+| Low-acceleration support | Magnitude < 600 mg continuously for >= 50 ms, contained within the preceding 1000 ms |
+| Rotation support | Angular speed magnitude > 150 degrees/s continuously for >= 50 ms, within -1000 to +500 ms around the impact |
+| Observation window | 3000 ms after the candidate |
+| Settling allowance | First 500 ms excluded from stillness confirmation |
+| Stillness | Acceleration magnitude 850–1150 mg inclusive AND angular speed < 20 degrees/s |
+| Required stillness | At least one continuous 1000 ms interval within the remaining observation window |
+| Cooldown | 5000 ms after acceptance/rejection |
+
+A possible fall requires **impact AND (low-acceleration OR rotation support) AND
+sustained stillness**. The decision is issued at the end of the observation
+window, even if the conditions were satisfied earlier. Subsequent impacts during
+that window update the recorded peak but do not restart the deadline. Quiet
+intervals separated by movement do not add up. The longest continuous quiet
+interval counts; later movement does not erase an already observed interval.
+A sample gap above 30 ms or non-increasing time invalidates a candidate.
+
+States: WARMUP, MONITORING, OBSERVING, COOLDOWN. Reasons: POSSIBLE_FALL,
+NO_SUPPORTING_CUE, NOT_STILL, INVALID_DATA. The old impact helper remains available
+for historical tests, but the new IMU path no longer sends SOS directly on impact.
+If the optional Saleae marker exists, it pulses for a candidate, not a confirmed
+fall. The GPS profile retains its existing D0 pin reservation.
+
+## Captures and USB commands
+
+The sample ring and frozen capture are static buffers. Capacity is
+`(pre_ms + post_ms) * 104 / 1000 + 16` samples each: **536** at the defaults.
+Each sample currently occupies 24 bytes, so the two arrays use **25,728 bytes**.
+The small margin preserves at least the configured prehistory with nominal clock
+tolerance; dumps can contain slightly more than five seconds. Increasing windows
+increases RAM use; check the linker report. Capture decisions also retain feature
+summaries. No heap allocation is performed during sample acquisition.
+
+```text
+bg imu
+bg fall
+bg fall capture
+bg fall dump
+```
+
+`bg fall` prints the fixed parameters, verified configuration flag, sample/error
+counts, detector state, last result and last accepted event's radio queue result.
+`queue_rc=0` means enqueue succeeded, not that a counselor received it; before any
+accepted event it is just the initialized value. Radio receipt needs its own test.
+
+A finished decision automatically freezes the recent history. `bg fall capture`
+requests a snapshot of the current ring for ordinary-motion trials; allow at least
+one worker cycle before dumping it. `bg fall dump` exports the frozen CSV with
+configuration metadata, expected sample count and an end marker. The shell pins
+that buffer during export. Acquisition continues in the other buffer; a new
+capture during export is skipped and counted rather than blocking acquisition.
+Only the most recent frozen capture is retained. A manual snapshot's last-decision
+metadata may refer to an earlier event outside that snapshot.
+
+For a full USB dump, use a persistent serial reader until `# end capture` rather
+than the serial helper's default two-second command timeout. Example:
+
+```sh
+# Terminal 1, owns RX:
+/home/rico/buddyguard-workspace/.venv-host/bin/python tools/bg_serial.py \
+  --port /dev/ttyACM1 --log /tmp/fall-capture.log monitor --seconds 60 --until '# end capture'
+# Terminal 2, writes only:
+/home/rico/buddyguard-workspace/.venv-host/bin/python tools/bg_serial.py \
+  --port /dev/ttyACM1 command --no-read bg fall dump
+python3 tools/bg_fall_replay.py /tmp/fall-capture.log
+```
+
+Use the actual port or stable `/dev/serial/by-id/` path. Replay compiles the actual
+firmware detector C source with the host C compiler; it does not approximate the
+rules in Python. It uses the dump's fixed parameters and rejects truncated dumps.
+Plain CSV without metadata uses the documented defaults. Replays start with a
+fresh detector; a manually captured segment beginning inside an existing cooldown
+can differ from the live detector's state.
+
+## Protocol and compatibility
+
+LoRa message **9**, `BG_RADIO_POSSIBLE_FALL`, uses the existing 12-byte event frame.
+The message sequence remains unchanged across the bounded three-attempt exchange.
+It requires an ACK with byte 5 equal to 9; an untyped or SOS ACK cannot confirm it.
+The counselor ACKs duplicate packets but records one event through the existing
+bounded `(tag, type, sequence)` history. This is not authentication or protection
+against replay across resets. Both roles need updated firmware.
+
+The counselor GATT service adds **event kind 6**, POSSIBLE_FALL, in the existing
+20-byte event layout: version at 0, kind at 1, tag at 2, reserved value at 3,
+event ID at 4, reserved request at 8, receipt age in ms at 12, and counselor boot
+ID at 16 (integers little-endian). Existing kinds 1–5 keep their meaning. The event
+uses the existing history/SYNC path. Its time is counselor receipt time, not the
+original physical impact time. Manual SOS remains kind 2.
+
+The external Web client must add kind-6 decoding and a distinct “Possible fall”
+label. Its source is not in this repository; no browser UI change is claimed.
+This change does not add incident GPS or counselor vibration.
+
+## Verification and limitations
+
+Run `bash tests/fall_detection/run.sh` for host tests with AddressSanitizer and
+UndefinedBehaviorSanitizer. Tests exercise detector decisions, time discontinuity,
+FIFO pairing/conversion/timestamp wrap, message validation, typed ACK matching,
+bounded retries and duplicate suppression. Build the same MVP profiles from
+[MVP_HARDWARE.md](MVP_HARDWARE.md) in fresh build directories for each role.
+See [VALIDATION.md](VALIDATION.md) for actual build and hardware results.
+
+Required hardware follow-up: check sample count versus elapsed time; export while
+acquisition runs; record normal motion and controlled fixture events; replay them;
+then test the new event with a counselor and updated browser. No person should
+perform a dangerous fall to test this prototype. Dropping a loose tag can satisfy
+the rules and is not evidence of body-fall detection. Wrist movement, soft falls,
+continued movement after a fall and sensor clipping can cause errors. No accuracy
+claim for children or field use is supported by synthetic tests or a desk trial.

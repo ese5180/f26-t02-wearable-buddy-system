@@ -15,6 +15,15 @@
 
 BuddyGuard helps camp counselors notice when a camper falls behind or may need help. Campers wear screen-free tags. The counselor carries C01, which scans the tags' BLE heartbeats, uses LoRa P2P for field messages, and connects locally to the counselor's web interface over BLE. C01 can use Wi-Fi at base for device diagnostics and signed updates. See the [refined concept](docs/CONCEPT.md).
 
+## FIFO possible-fall development (1.6.17)
+
+This branch adds timestamped 104 Hz IMU FIFO acquisition and a fixed-rule
+possible-fall detector. An impact alone no longer automatically sends SOS;
+manual button SOS stays immediate. See [implementation and fixed parameters](docs/FALL_DETECTION.md)
+and [validation](docs/VALIDATION.md). Both roles need compatible firmware for the
+new alert; the external Web client still needs event-kind-6 support. The earlier
+3.7 impact and power measurements below describe historical builds.
+
 ## Start here
 
 - [Concept and rental model](docs/CONCEPT.md) distinguishes the tested bench demo, the paid pilot kit and the commercial group kit.
@@ -78,7 +87,7 @@ Follow [Getting started](docs/en/GETTING_STARTED.md) or [中文复现](docs/zh/G
 | Build profile | What it enables |
 | --- | --- |
 | `--role tag` / `--role counselor` | BLE presence, LoRa P2P and role-specific application behavior |
-| `--imu` | Optional LSM6DSO on a tag, with impact → automatic SOS |
+| `--imu` | Optional LSM6DSO on a tag, with FIFO-based possible-fall detection |
 | `--gnss` | L76K receive and GPS fix status on either role |
 | `--tag-position` | Tag only, with `--gnss`. Replies to LoRa roll-call requests with a recent GPS fix |
 | `--haptics` | Tag only. Enables the DRV2605L vibration driver for GATHER |

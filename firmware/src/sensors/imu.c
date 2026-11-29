@@ -5,6 +5,8 @@
 #include <errno.h>
 #include <zephyr/kernel.h>
 #include "imu.h"
+#include <string.h>
+#include "lsm6dso_fifo.h"
 
 #if defined(CONFIG_BUDDYGUARD_IMU)
 #include <zephyr/device.h>
@@ -19,7 +21,60 @@ K_MUTEX_DEFINE(snapshot_lock);
 K_SEM_DEFINE(imu_started, 0, 1);
 static struct bg_imu_snapshot latest = {.enabled = true, .last_error = -EAGAIN};
 static struct bg_motion_filter filter;
-static struct bg_impact_detector impact_detector;
+static struct bg_fall_detector detector;
+static struct bg_fifo_decoder decoder;
+BUILD_ASSERT(CONFIG_BUDDYGUARD_FALL_POST_MS >= CONFIG_BUDDYGUARD_FALL_SETTLING_MS + CONFIG_BUDDYGUARD_FALL_STILL_MS,
+			 "Observation must fit settling and inactivity durations");
+#define FIFO_MAX_WORDS 60
+#define FIFO_BATCH_SAMPLES (FIFO_MAX_WORDS / 3)
+#define CAPACITY (((CONFIG_BUDDYGUARD_FALL_PRE_MS + CONFIG_BUDDYGUARD_FALL_POST_MS) * BG_FIFO_RATE_HZ / 1000) + 16)
+static struct bg_fall_sample ring[CAPACITY], frozen[CAPACITY];
+static unsigned ring_next, ring_count, frozen_count;
+static struct bg_fall_result frozen_result;
+static bool exporting;
+static atomic_t capture_requested;
+K_MUTEX_DEFINE(capture_lock);
+
+static void freeze_capture(struct bg_imu_snapshot *snapshot)
+{
+	k_mutex_lock(&capture_lock, K_FOREVER);
+	if (exporting) { ++snapshot->capture_skips; }
+	else {
+		for (unsigned i = 0; i < ring_count; ++i) {
+			frozen[i] = ring[(ring_next + CAPACITY - ring_count + i) % CAPACITY];
+		}
+		frozen_count = ring_count;
+		frozen_result = detector.result;
+	}
+	k_mutex_unlock(&capture_lock);
+}
+
+int bg_imu_capture_request(void)
+{
+	atomic_set(&capture_requested, 1);
+	return 0;
+}
+
+int bg_imu_capture_begin(const struct bg_fall_sample **samples, unsigned *count,
+			 struct bg_fall_result *result)
+{
+	k_mutex_lock(&capture_lock, K_FOREVER);
+	int rc = exporting ? -EBUSY : !frozen_count ? -ENODATA : 0;
+	if (!rc) {
+		exporting = true;
+		*samples = frozen;
+		*count = frozen_count;
+		*result = frozen_result;
+	}
+	k_mutex_unlock(&capture_lock);
+	return rc;
+}
+void bg_imu_capture_end(void)
+{
+	k_mutex_lock(&capture_lock, K_FOREVER);
+	exporting = false;
+	k_mutex_unlock(&capture_lock);
+}
 
 /* Optional logic-analyzer marker: high for CONFIG_BUDDYGUARD_IMPACT_MARKER_MS per impact.
  * 可选的逻辑分析仪标记脚：每次冲击拉高一段固定时间。 */
@@ -49,69 +104,7 @@ static void marker_init(void) {}
 static void marker_pulse(void) {}
 #endif
 
-/* LSM6DSO wake-up detector (registers from ST's lsm6dso_reg.h). It compares every
- * 417 Hz accelerometer sample with the previous one (slope filter) and latches an
- * event in WAKE_UP_SRC until we read it, so no INT wire is needed.
- * 用 IMU 内置的 wake-up 检测：每个 417 Hz 样本做 slope，超阈值就锁存，我们轮询读取。 */
-#define LSM6DSO_WAKE_UP_SRC 0x1b /* bit3 WU_IA, bit2 X_WU, bit1 Y_WU, bit0 Z_WU */
-#define LSM6DSO_TAP_CFG0    0x56 /* bit6 INT_CLR_ON_READ, bit4 SLOPE_FDS, bit0 LIR */
-#define LSM6DSO_TAP_CFG2    0x58 /* bit7 INTERRUPTS_ENABLE */
-#define LSM6DSO_WAKE_UP_THS 0x5b /* bits5:0 WK_THS */
-#define LSM6DSO_WAKE_UP_DUR 0x5c /* bit4 WAKE_THS_W (0: 1 LSB = full scale / 64) */
-#define LSM6DSO_MD1_CFG     0x5e /* bit5 INT1_WU */
-/* +/-4 g full scale: 1 LSB = 4000 mg / 64 = 62.5 mg. */
-#define WAKE_THS_LSB  CLAMP((CONFIG_BUDDYGUARD_IMPACT_THRESHOLD_MG * 64 + 2000) / 4000, 1, 63)
-
 static const struct i2c_dt_spec *active_bus;
-static bool wakeup_ready;
-
-static void wakeup_init(void)
-{
-	int rc = i2c_reg_update_byte_dt(active_bus, LSM6DSO_TAP_CFG0, 0x51, 0x41);
-	rc = rc ? rc : i2c_reg_update_byte_dt(active_bus, LSM6DSO_WAKE_UP_DUR, 0x70, 0x00);
-	rc = rc ? rc : i2c_reg_update_byte_dt(active_bus, LSM6DSO_WAKE_UP_THS, 0x3f, WAKE_THS_LSB);
-	rc = rc ? rc : i2c_reg_update_byte_dt(active_bus, LSM6DSO_MD1_CFG, 0x20, 0x20);
-	rc = rc ? rc : i2c_reg_update_byte_dt(active_bus, LSM6DSO_TAP_CFG2, 0x80, 0x80);
-	uint8_t stale;
-	rc = rc ? rc : i2c_reg_read_byte_dt(active_bus, LSM6DSO_WAKE_UP_SRC, &stale);
-	wakeup_ready = rc == 0;
-	if (wakeup_ready) {
-		LOG_INF("IMU wake-up detector: threshold %d mg (WK_THS=%d) at 417 Hz",
-			CONFIG_BUDDYGUARD_IMPACT_THRESHOLD_MG, WAKE_THS_LSB);
-	} else {
-		LOG_WRN("IMU wake-up detector setup failed rc=%d; using polled samples only", rc);
-	}
-}
-
-static uint8_t wakeup_axes(void)
-{
-	uint8_t src;
-	if (!wakeup_ready || i2c_reg_read_byte_dt(active_bus, LSM6DSO_WAKE_UP_SRC, &src) ||
-	    !(src & BIT(3))) {
-		return 0;
-	}
-	/* Register order is z=bit0, y=bit1, x=bit2; ours is x=bit0, y=bit1, z=bit2. */
-	return ((src & BIT(2)) ? BIT(0) : 0) | ((src & BIT(1)) ? BIT(1) : 0) |
-	       ((src & BIT(0)) ? BIT(2) : 0);
-}
-
-static void check_impact(struct bg_imu_snapshot *sample, uint8_t hw_axes)
-{
-	struct bg_impact impact = bg_impact_update(&impact_detector, (uint32_t)sample->sampled_ms,
-		sample->accel_mg, CONFIG_BUDDYGUARD_IMPACT_THRESHOLD_MG,
-		CONFIG_BUDDYGUARD_IMPACT_LOCKOUT_MS, hw_axes);
-	if (!impact.detected) {
-		return;
-	}
-	/* Marker first: the analyzer measures reaction time from the I2C read. */
-	marker_pulse();
-	++sample->impacts;
-	sample->last_impact_mg = impact.delta_mg;
-	int rc = bg_radio_sos();
-	LOG_WRN("IMPACT src=%s axis=%c polled_delta_mg=%d (threshold %d); SOS queue result=%d",
-		impact.hardware ? "imu" : "polled", "xyz"[impact.axis], impact.delta_mg,
-		CONFIG_BUDDYGUARD_IMPACT_THRESHOLD_MG, rc);
-}
 
 static const struct {
 	struct i2c_dt_spec bus;
@@ -157,85 +150,135 @@ static void publish(const struct bg_imu_snapshot *sample)
 	k_mutex_unlock(&snapshot_lock);
 }
 
+/* Reject the entire batch if acquisition fails or overruns during the read. */
+static int read_batch(struct bg_fall_sample batch[FIFO_BATCH_SAMPLES], unsigned *count)
+{
+	uint16_t words;
+	int rc = bg_fifo_level(active_bus, &words);
+	if (rc) { return rc; }
+	if (words > FIFO_MAX_WORDS) { return -EOVERFLOW; }
+
+	*count = 0;
+	for (unsigned i = 0; i < words; ++i) {
+		uint8_t word[7];
+		struct bg_fall_sample paired;
+		rc = bg_fifo_read(active_bus, word);
+		if (rc) { return rc; }
+		rc = bg_fifo_decode(&decoder, word, &paired);
+		if (rc < 0) { return rc; }
+		if (rc == 1) {
+			if (*count == FIFO_BATCH_SAMPLES) { return -EOVERFLOW; }
+			batch[(*count)++] = paired;
+		}
+	}
+	return bg_fifo_level(active_bus, &words);
+}
+
+static void process_sample(struct bg_imu_snapshot *sample, const struct bg_fall_sample *value)
+{
+	ring[ring_next] = *value;
+	ring_next = (ring_next + 1) % CAPACITY;
+	if (ring_count < CAPACITY) { ++ring_count; }
+	for (unsigned axis = 0; axis < 3; ++axis) {
+		sample->accel_mg[axis] = value->accel_mg[axis];
+		sample->gyro_mrad_s[axis] = value->gyro_mrad_s[axis];
+	}
+	sample->motion = bg_motion_update(&filter, value->time_ms,
+					 sample->accel_mg, sample->gyro_mrad_s);
+	uint32_t previous_candidates = detector.candidates;
+	enum bg_fall_decision decision = bg_fall_update(&detector, value);
+	if (detector.candidates != previous_candidates) {
+		marker_pulse();
+		LOG_INF("FALL candidate=%u sensor_ms=%llu", detector.candidates,
+				(unsigned long long)value->time_ms);
+	}
+	if (decision != BG_FALL_NONE) {
+		if (decision == BG_FALL_ACCEPTED) { sample->alert_queue_result = bg_radio_possible_fall(); }
+		LOG_INF("FALL decision=%s peak_mg=%u low=%u rotation=%u still_ms=%u",
+				bg_fall_decision_name(decision), detector.result.peak_mg,
+				detector.result.low_cue, detector.result.rotation_cue, detector.result.still_ms);
+		freeze_capture(sample);
+		if (decision == BG_FALL_INVALID_DATA) { ring_count = ring_next = 0; }
+	}
+	++sample->samples;
+	sample->available = true;
+	sample->last_error = 0;
+	sample->sampled_ms = k_uptime_get(); /* host freshness, not event timing */
+}
+
+static void recover_acquisition(struct bg_imu_snapshot *sample, int rc)
+{
+	if (rc == -EOVERFLOW) { ++sample->fifo_overflows; }
+	else { ++sample->fifo_errors; }
+	bg_fall_invalidate(&detector);
+	if (ring_count) { freeze_capture(sample); }
+	ring_count = ring_next = 0;
+	bg_motion_reset(&filter);
+	sample->available = sample->fifo_configured = false;
+	sample->motion = BG_MOTION_UNKNOWN;
+	sample->last_error = rc;
+}
+
 static void worker(void *a, void *b, void *c)
 {
 	ARG_UNUSED(a); ARG_UNUSED(b); ARG_UNUSED(c);
 	k_sem_take(&imu_started, K_FOREVER);
 	marker_init();
+	struct bg_fall_config config = bg_fall_default_config();
+	bg_fall_init(&detector, &config);
 	struct bg_imu_snapshot sample = {.enabled = true, .last_error = -ENODEV};
 	const struct device *sensor = NULL;
-	uint8_t previous_motion = BG_MOTION_UNKNOWN;
-	int64_t last_log = -10000;
+	int64_t last_received = k_uptime_get(), last_log = -10000;
 	for (;;) {
-		if (sensor == NULL) {
+		if (!sensor) {
 			sensor = probe(&sample);
-			if (sensor == NULL) {
+			if (!sensor) {
 				publish(&sample);
-				if (k_uptime_get() - last_log >= 10000) {
-					LOG_WRN("IMU unavailable at 0x6b/0x6a; check 3V3/GND/SDA=D4/SCL=D5");
-					last_log = k_uptime_get();
-				}
 				k_sleep(K_SECONDS(2));
 				continue;
 			}
-			LOG_INF("IMU sampling: accel 417 Hz / gyro 52 Hz ODR, 25 Hz polling, accel +/-4g, gyro +/-250dps");
-			wakeup_init();
 		}
-		struct sensor_value accel[3], gyro[3];
-		uint8_t status;
-		int rc = i2c_reg_read_byte_dt(active_bus, 0x1e, &status);
-		if (!rc && (status & 3) != 3) {
-			/* Both accel and gyro must have a new sample. Snapshot TTL handles
-			 * a stalled sensor instead of treating repeated registers as fresh.
-			 */
-			k_sleep(K_MSEC(40));
-			continue;
+		int rc = 0;
+		if (!sample.fifo_configured) {
+			rc = bg_fifo_configure(active_bus);
+			if (!rc) {
+				sample.fifo_configured = true;
+				bg_fifo_decoder_init(&decoder, k_uptime_get());
+				last_received = k_uptime_get();
+				LOG_INF("FIFO verified: accel/gyro 104 Hz, +/-8g +/-1000dps, timestamps every slot");
+			}
 		}
-		if (!rc) {
-			rc = sensor_sample_fetch(sensor);
-		}
-		if (!rc) {
-			rc = sensor_channel_get(sensor, SENSOR_CHAN_ACCEL_XYZ, accel);
-		}
-		if (!rc) {
-			rc = sensor_channel_get(sensor, SENSOR_CHAN_GYRO_XYZ, gyro);
-		}
-		uint8_t hw_axes = rc ? 0 : wakeup_axes();
+		struct bg_fall_sample batch[FIFO_BATCH_SAMPLES];
+		unsigned count = 0;
+		if (!rc) { rc = read_batch(batch, &count); }
+		if (!rc && !count && k_uptime_get() - last_received > 200) { rc = -ETIMEDOUT; }
 		if (rc) {
-			sample.available = false;
-			sample.motion = BG_MOTION_UNKNOWN;
-			sample.last_error = rc;
-			bg_motion_reset(&filter);
-			bg_impact_reset(&impact_detector);
-			publish(&sample);
+			recover_acquisition(&sample, rc);
 			if (k_uptime_get() - last_log >= 2000) {
-				LOG_WRN("IMU read failed rc=%d; motion=UNKNOWN", rc);
+				LOG_WRN("FIFO invalid rc=%d; candidate invalidated, flushing/re-warming", rc);
 				last_log = k_uptime_get();
 			}
-			k_sleep(K_MSEC(200));
-			continue;
+		} else {
+			for (unsigned i = 0; i < count; ++i) {
+				process_sample(&sample, &batch[i]);
+				last_received = sample.sampled_ms;
+			}
 		}
-		for (unsigned i = 0; i < 3; ++i) {
-			sample.accel_mg[i] = sensor_value_to_micro(&accel[i]) * 1000LL / SENSOR_G;
-			sample.gyro_mrad_s[i] = sensor_value_to_milli(&gyro[i]);
-		}
-		sample.sampled_ms = k_uptime_get();
-		sample.motion = bg_motion_update(&filter, (uint32_t)sample.sampled_ms,
-			sample.accel_mg, sample.gyro_mrad_s);
-		sample.available = true;
-		sample.last_error = 0;
-		++sample.samples;
-		check_impact(&sample, hw_axes);
+		if (atomic_cas(&capture_requested, 1, 0)) { freeze_capture(&sample); }
+		sample.fall_state = detector.state;
+		sample.fall_result = detector.result;
+		sample.candidates = detector.candidates;
+		sample.accepted = detector.accepted;
+		sample.rejected = detector.rejected;
+		sample.invalid = detector.invalid;
 		publish(&sample);
-		if (sample.motion != previous_motion || sample.sampled_ms - last_log >= 2000) {
-			LOG_INF("IMU motion=%s accel_mg=(%d,%d,%d) gyro_mrad_s=(%d,%d,%d) samples=%u",
-				bg_motion_name(sample.motion), sample.accel_mg[0], sample.accel_mg[1],
-				sample.accel_mg[2], sample.gyro_mrad_s[0], sample.gyro_mrad_s[1],
-				sample.gyro_mrad_s[2], sample.samples);
-			last_log = sample.sampled_ms;
-			previous_motion = sample.motion;
+		if (k_uptime_get() - last_log >= 2000) {
+			LOG_INF("IMU FIFO samples=%u motion=%s fall=%s errors=%u overflows=%u",
+					sample.samples, bg_motion_name(sample.motion), bg_fall_state_name(detector.state),
+					sample.fifo_errors, sample.fifo_overflows);
+			last_log = k_uptime_get();
 		}
-		k_sleep(K_MSEC(40));
+		k_sleep(K_MSEC(rc ? 100 : 40));
 	}
 }
 
@@ -262,6 +305,11 @@ struct bg_imu_snapshot bg_imu_get(void)
 }
 #else
 void bg_imu_start(void) {}
+int bg_imu_capture_request(void) { return -ENOTSUP; }
+int bg_imu_capture_begin(const struct bg_fall_sample **samples, unsigned *count,
+			 struct bg_fall_result *result)
+{ ARG_UNUSED(samples); ARG_UNUSED(count); ARG_UNUSED(result); return -ENOTSUP; }
+void bg_imu_capture_end(void) {}
 struct bg_imu_snapshot bg_imu_get(void)
 {
 	return (struct bg_imu_snapshot) {.last_error = -ENOTSUP};

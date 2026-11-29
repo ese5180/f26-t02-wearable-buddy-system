@@ -17,3 +17,5 @@
 - [Web roll call / 网页点名](WEB_ROLL_CALL.md) defines the BLE request and map update fields.
 - [Firmware source map](../firmware/README.md) identifies the code for each device feature.
 - [3.6 submission PDF](submissions/3.6-fleet-management/README.pdf) is the export of the Markdown in the same directory.
+
+- [FIFO possible-fall detector](FALL_DETECTION.md): fixed parameters, USB capture/replay, new alert protocol and limitations.

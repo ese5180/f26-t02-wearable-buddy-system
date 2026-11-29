@@ -41,7 +41,7 @@ config BUDDYGUARD_IMU
 	select SENSOR
 	select I2C
 	help
-	  Poll a deferred LSM6DSO at address 0x6b or 0x6a. Missing or stale
+	  Drain the FIFO of a deferred LSM6DSO at address 0x6b or 0x6a. Missing or stale
 	  measurements produce UNKNOWN and do not block the wireless service.
 
 config BUDDYGUARD_GNSS
@@ -63,26 +63,77 @@ config BUDDYGUARD_HAPTICS
 	help
 	  Use the Zephyr DRV2605 driver for the finite bench vibration effect.
 
-config BUDDYGUARD_IMPACT_THRESHOLD_MG
-	int "Impact: single-axis change between consecutive IMU samples (mg)"
-	depends on BUDDYGUARD_IMU
-	range 300 3900
-	default 1000
-	help
-	  An impact (possible fall or hard knock) queues one LoRa SOS and pulses
-	  the impact-gpios marker so a logic analyzer can time it.
-
-config BUDDYGUARD_IMPACT_LOCKOUT_MS
-	int "Impact: ignore further impacts for this long after one fires"
-	depends on BUDDYGUARD_IMU
-	range 500 60000
-	default 3000
-
 config BUDDYGUARD_IMPACT_MARKER_MS
 	int "Impact: marker pulse width on the zephyr,user impact-gpios pin"
 	depends on BUDDYGUARD_IMU
 	range 1 1000
 	default 50
+
+config BUDDYGUARD_FALL_PRE_MS
+	int "History before impact (ms)"
+	depends on BUDDYGUARD_IMU
+	range 1000 3000
+	default 2000
+
+config BUDDYGUARD_FALL_POST_MS
+	int "Observation after impact (ms)"
+	depends on BUDDYGUARD_IMU
+	range 2000 5000
+	default 3000
+
+config BUDDYGUARD_FALL_IMPACT_MG
+	int "Candidate acceleration magnitude (mg)"
+	depends on BUDDYGUARD_IMU
+	range 1500 7000
+	default 2500
+
+config BUDDYGUARD_FALL_LOW_MG
+	int "Low acceleration cue (mg)"
+	depends on BUDDYGUARD_IMU
+	range 100 900
+	default 600
+
+config BUDDYGUARD_FALL_CUE_MS
+	int "Continuous supporting cue duration (ms)"
+	depends on BUDDYGUARD_IMU
+	range 20 500
+	default 50
+
+config BUDDYGUARD_FALL_ROTATION_DPS
+	int "Rotation cue angular speed (degrees/s)"
+	depends on BUDDYGUARD_IMU
+	range 30 900
+	default 150
+
+config BUDDYGUARD_FALL_SETTLING_MS
+	int "Post-impact settling time (ms)"
+	depends on BUDDYGUARD_IMU
+	range 100 1000
+	default 500
+
+config BUDDYGUARD_FALL_STILL_MS
+	int "Continuous inactivity duration (ms)"
+	depends on BUDDYGUARD_IMU
+	range 500 1500
+	default 1000
+
+config BUDDYGUARD_FALL_STILL_BAND_MG
+	int "Inactivity band around 1 g (mg)"
+	depends on BUDDYGUARD_IMU
+	range 50 400
+	default 150
+
+config BUDDYGUARD_FALL_STILL_DPS
+	int "Inactivity angular speed ceiling (degrees/s)"
+	depends on BUDDYGUARD_IMU
+	range 5 100
+	default 20
+
+config BUDDYGUARD_FALL_COOLDOWN_MS
+	int "Cooldown after decision (ms)"
+	depends on BUDDYGUARD_IMU
+	range 1000 60000
+	default 5000
 
 config BUDDYGUARD_PRESENCE_ADV_INTERVAL_MS
 	int "Presence (non-connectable) advertising minimum interval; maximum is 1.5x"

@@ -1,5 +1,73 @@
 # Bench validation / 实板验证摘要
 
+
+## Code cleanup, 2026-11-29
+
+The IMU worker now delegates FIFO batch reads, sample processing, and acquisition
+recovery to separate functions. Cue tracking uses a small state structure, named
+configuration fields, and one shared impact-window check. Thresholds, radio
+messages, and capture behavior are unchanged. The batch buffer is sized from the
+existing 60-word service limit (20 paired samples).
+
+Host detector/FIFO and protocol tests pass with sanitizers, including added checks
+at the supporting-cue window boundary. The retained 536-sample stationary capture
+replays without candidates or invalid data. A before/after comparison across
+228,165 synthetic samples produced identical decisions and counters (132
+candidates, 57 accepted, 75 rejected, 23 invalid). Full signed T01 and C01 builds
+passed in `build-fifo-cleanup-t01` and `build-fifo-cleanup-c01`, including image
+verification. Only the existing deprecated macros in `src/update/health.c` warned.
+The tag's linker RAM allocation is 366,704 / 380,672 bytes (96.33%). These are
+software checks. The connected tag has not been updated with this refactor; the hardware results
+below describe the implementation before cleanup.
+
+## FIFO possible-fall development, 2026-11-28
+
+Source branch `codex/fifo-fall-detection`, based on `74d4606`, with uncommitted
+changes and version 1.6.17. See [algorithm and fixed settings](FALL_DETECTION.md).
+Earlier 1.6.16 and 3.7 records below do not validate this new detector.
+
+- Host detector/FIFO tests passed with AddressSanitizer and UndefinedBehaviorSanitizer.
+  Cases include supporting cues, rejection of impact alone, continuous inactivity,
+  cooldown, sample gaps, non-increasing time, timestamp and time-slot wraparound,
+  invalid FIFO words and duplicate/missing members.
+- Protocol tests passed for type 9, typed ACK matching, three bounded attempts
+  retaining a sequence, and duplicate suppression distinct from manual SOS.
+- A synthetic 104 Hz trace was exported and replayed through the actual C detector:
+  560 samples, one candidate, one accepted event, zero invalid samples. This checks
+  software behavior, not fall-detection accuracy.
+- Full signed T01 (IMU, low power, GNSS, haptics, position, Wi-Fi) and C01
+  (GNSS, Wi-Fi) builds passed in the existing Linux Zephyr workspace. Image
+  verification used the Team 2 public key. Historical deprecation warnings in
+  `src/update/health.c` remain.
+- Before hardware update, T01 reported 1.6.16 active and confirmed. A verified
+  full 8 MiB backup was saved outside Git at
+  `/home/rico/buddyguard-backups/t01-before-fifo-20261128/`.
+
+- Signed BLE update installed 1.6.17 on the connected T01. USB reported successful
+  image health confirmation; a subsequent BLE image query independently reported
+  1.6.17 active and confirmed. FIFO register readback succeeded; after 3,916 paired
+  samples, status showed zero FIFO errors, overflows, candidates or invalid events.
+- A stationary USB export contained all 536 expected rows and its end marker.
+  Sensor timestamps span 5,136 ms, with 9/10 ms integer intervals (104.17 Hz in the
+  sensor timebase). Replay reported 536 samples and zero candidates/invalid samples.
+  The [recording](../tests/fall_detection/fixtures/t01-stationary-1.6.17.csv) is retained.
+  Acquisition continued through export with zero reported errors or capture skips.
+  MCU log time suggested approximately 97 samples/s; the two clock timebases have
+  not been calibrated against an external reference.
+- Full tag linker RAM allocation is 366,688 / 380,672 bytes (96.33%), including
+  reserved heaps and stacks. This short bench run does not establish long-term
+  stability under simultaneous Wi-Fi/BLE/radio load.
+
+No body-fall accuracy, current consumption, counselor reception, or browser
+rendering is established by these checks. Only the student tag is connected.
+After the user reported picking up, rotating and setting down T01, live status
+showed 20,020 paired samples, zero candidates/accepted/invalid events and zero
+FIFO errors/overflows. Subsequent logs showed MOVING. A later 536-sample snapshot
+also replayed without candidates or invalid data, but it was taken after the
+reported action and does not establish a complete recording of that movement.
+This is one handling check, not a false-positive-rate measurement. Broader
+normal-motion and controlled fixture trials remain necessary.
+
 Fleet results below were reported by Siwei Lei in the [source commit](https://github.com/Alex-lei-1/buddyguard/commit/5a730b1823df74a9970945415dc7b4f58a03e83f). Dates, versions and release status describe those sessions.
 
 ## Web roll call, 2026-11-22

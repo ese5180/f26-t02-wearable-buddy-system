@@ -163,7 +163,7 @@ static void dispatch(uint8_t *frame, int16_t rssi, int8_t snr)
 	}
 
 	if (IS_ENABLED(CONFIG_BUDDYGUARD_COUNSELOR) &&
-		(type == BG_RADIO_STATUS || type == BG_RADIO_SOS || type == BG_RADIO_REPLY)) {
+		(type == BG_RADIO_STATUS || type == BG_RADIO_SOS || type == BG_RADIO_POSSIBLE_FALL || type == BG_RADIO_REPLY)) {
 		if (type == BG_RADIO_REPLY) {
 			atomic_inc(&counters[REPLIES_RECEIVED]);
 		}
@@ -174,6 +174,9 @@ static void dispatch(uint8_t *frame, int16_t rssi, int8_t snr)
 			if (type == BG_RADIO_SOS) {
 				LOG_WRN("ACTION: counselor check tag T%02u, SOS received", tag);
 				bg_app_sos(tag);
+			} else if (type == BG_RADIO_POSSIBLE_FALL) {
+				LOG_WRN("ACTION: counselor check tag T%02u, POSSIBLE FALL received", tag);
+				bg_app_possible_fall(tag);
 			}
 		} else {
 			atomic_inc(&counters[RX_DUPLICATES]);
@@ -277,6 +280,12 @@ static int enqueue(uint8_t type, uint8_t tag, uint32_t request_id)
 		LOG_WRN("Radio command queue full: type=%u tag=T%02u", type, tag);
 	}
 	return rc;
+}
+
+int bg_radio_possible_fall(void)
+{
+	return IS_ENABLED(CONFIG_BUDDYGUARD_COUNSELOR) ? -EINVAL :
+		enqueue(BG_RADIO_POSSIBLE_FALL, CONFIG_BUDDYGUARD_TAG_ID, 0);
 }
 
 int bg_radio_sos(void)

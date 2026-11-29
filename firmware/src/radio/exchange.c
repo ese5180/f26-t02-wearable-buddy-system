@@ -57,10 +57,10 @@ bool bg_radio_exchange_accept(struct bg_radio_exchange *e,
 	if (frame[3] != expected) {
 		return false;
 	}
-	/* GATHER is new and requires a typed ACK. Preserve legacy support for
+	/* GATHER and POSSIBLE_FALL require a typed ACK. Preserve legacy support for
 	 * pre-existing packets whose older peers may use an untyped ACK. */
 	if (expected == BG_RADIO_ACK && frame[5] != e->frame[3] &&
-		(frame[5] != 0 || e->frame[3] == BG_RADIO_GATHER)) {
+		(frame[5] != 0 || e->frame[3] == BG_RADIO_GATHER || e->frame[3] == BG_RADIO_POSSIBLE_FALL)) {
 		return false;
 	}
 	e->active = false;

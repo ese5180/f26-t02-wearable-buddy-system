@@ -14,18 +14,18 @@
 		compatible = "st,lsm6dso";
 		reg = <0x6b>;
 		zephyr,deferred-init;
-		accel-range = <LSM6DSO_DT_FS_4G>;
-		accel-odr = <LSM6DSO_DT_ODR_417Hz>; /* wake-up detector sees ~1 ms knocks */
-		gyro-range = <LSM6DSO_DT_FS_250DPS>;
-		gyro-odr = <LSM6DSO_DT_ODR_52Hz>;
+		accel-range = <LSM6DSO_DT_FS_8G>;
+		accel-odr = <LSM6DSO_DT_ODR_104Hz>;
+		gyro-range = <LSM6DSO_DT_FS_1000DPS>;
+		gyro-odr = <LSM6DSO_DT_ODR_104Hz>;
 	};
 	imu_low: lsm6dso@6a {
 		compatible = "st,lsm6dso";
 		reg = <0x6a>;
 		zephyr,deferred-init;
-		accel-range = <LSM6DSO_DT_FS_4G>;
-		accel-odr = <LSM6DSO_DT_ODR_417Hz>; /* wake-up detector sees ~1 ms knocks */
-		gyro-range = <LSM6DSO_DT_FS_250DPS>;
-		gyro-odr = <LSM6DSO_DT_ODR_52Hz>;
+		accel-range = <LSM6DSO_DT_FS_8G>;
+		accel-odr = <LSM6DSO_DT_ODR_104Hz>;
+		gyro-range = <LSM6DSO_DT_FS_1000DPS>;
+		gyro-odr = <LSM6DSO_DT_ODR_104Hz>;
 	};
 };

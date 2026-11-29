@@ -18,8 +18,58 @@
 #if defined(CONFIG_BUDDYGUARD_FLEET)
 #include "memfault/core/reboot_tracking.h"
 #endif
+static void fall_config_print(const struct shell *shell)
+{
+    struct bg_fall_config c = bg_fall_default_config();
+    shell_print(shell, "# config pre_ms=%u post_ms=%u impact_mg=%u low_mg=%u cue_ms=%u rotation_dps=%u settling_ms=%u still_ms=%u still_band_mg=%u still_dps=%u cooldown_ms=%u",
+        c.pre_ms, c.post_ms, c.impact_mg, c.low_mg, c.cue_ms, c.rotation_dps,
+        c.settling_ms, c.still_ms, c.still_band_mg, c.still_dps, c.cooldown_ms);
+}
+
+static int fall_command(const struct shell *shell, size_t argc, char **argv)
+{
+    if (argc == 3 && !strcmp(argv[2], "capture")) {
+        int rc = bg_imu_capture_request();
+        shell_print(shell, "capture request=%d; allow one acquisition cycle before dump", rc);
+        return rc;
+    }
+    if (argc == 3 && !strcmp(argv[2], "dump")) {
+        const struct bg_fall_sample *samples;
+        unsigned count;
+        struct bg_fall_result result;
+        int rc = bg_imu_capture_begin(&samples, &count, &result);
+        if (rc) { shell_error(shell, "No available capture: %d", rc); return rc; }
+        fall_config_print(shell);
+        shell_print(shell, "# capture samples=%u decision=%s impact_ms=%llu", count,
+                    bg_fall_decision_name(result.decision), (unsigned long long)result.impact_ms);
+        shell_print(shell, "time_ms,ax_mg,ay_mg,az_mg,gx_mrad_s,gy_mrad_s,gz_mrad_s");
+        for (unsigned i = 0; i < count; ++i) {
+            const struct bg_fall_sample *s = &samples[i];
+            shell_print(shell, "%llu,%d,%d,%d,%d,%d,%d", (unsigned long long)s->time_ms,
+                s->accel_mg[0], s->accel_mg[1], s->accel_mg[2],
+                s->gyro_mrad_s[0], s->gyro_mrad_s[1], s->gyro_mrad_s[2]);
+        }
+        shell_print(shell, "# end capture");
+        bg_imu_capture_end();
+        return 0;
+    }
+    if (argc != 2) { return -EINVAL; }
+    struct bg_imu_snapshot s = bg_imu_get();
+    shell_print(shell, "fall state=%s candidates=%u accepted=%u rejected=%u invalid=%u last=%s queue_rc=%d",
+        bg_fall_state_name(s.fall_state), s.candidates, s.accepted, s.rejected, s.invalid,
+        bg_fall_decision_name(s.fall_result.decision), s.alert_queue_result);
+    shell_print(shell, "fifo verified=%u rate_hz=104 accel_range_g=8 gyro_range_dps=1000 samples=%u errors=%u overflows=%u capture_skips=%u",
+        s.fifo_configured, s.samples, s.fifo_errors, s.fifo_overflows, s.capture_skips);
+    shell_print(shell, "last peak_mg=%u peak_rotation_dps=%u low_cue=%u rotation_cue=%u still_ms=%u",
+        s.fall_result.peak_mg, s.fall_result.peak_rotation_dps,
+        s.fall_result.low_cue, s.fall_result.rotation_cue, s.fall_result.still_ms);
+    fall_config_print(shell);
+    return 0;
+}
+
 static int cmd_bg(const struct shell *shell, size_t argc, char **argv)
 {
+	if (!strcmp(argv[1], "fall")) { return fall_command(shell, argc, argv); }
 	if (!strcmp(argv[1], "radio") && argc == 2) {
 		struct bg_radio_stats s = bg_radio_get_stats();
 		shell_print(shell, "radio tx_attempts=%u completed=%u exhausted=%u rx=%u interleaved=%u duplicates=%u queries=%u replies=%u queue_drops=%u",
@@ -37,7 +87,8 @@ static int cmd_bg(const struct shell *shell, size_t argc, char **argv)
 		shell_print(shell, "accel_mg=(%d,%d,%d) gyro_mrad_s=(%d,%d,%d)",
 			s.accel_mg[0], s.accel_mg[1], s.accel_mg[2], s.gyro_mrad_s[0],
 			s.gyro_mrad_s[1], s.gyro_mrad_s[2]);
-		shell_print(shell, "impacts=%u last_impact_mg=%d", s.impacts, s.last_impact_mg);
+		shell_print(shell, "fall=%s candidates=%u accepted=%u fifo_errors=%u overflows=%u",
+            bg_fall_state_name(s.fall_state), s.candidates, s.accepted, s.fifo_errors, s.fifo_overflows);
 		return 0;
 	}
 	if (!strcmp(argv[1], "gnss") && argc == 2) {
@@ -112,7 +163,7 @@ static int cmd_bg(const struct shell *shell, size_t argc, char **argv)
 		shell_print(shell, "GATHER queue T%02lu result=%d", tag, rc);
 		return rc;
 	}
-	shell_error(shell, "bg status | radio | imu | gnss | vibrate | maintenance <0..600> | heartbeat <on|off> | sos | query <1..3> | gather <1..3> | locate | reboot");
+	shell_error(shell, "bg status | radio | imu | fall [capture|dump] | gnss | vibrate | maintenance <0..600> | heartbeat <on|off> | sos | query <1..3> | gather <1..3> | locate | reboot");
 	return -EINVAL;
 }
 

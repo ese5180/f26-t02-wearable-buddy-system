@@ -23,6 +23,8 @@ target_sources(app PRIVATE
   src/update/health.c
   src/protocol/wire.c
   src/sensors/gnss.c
+  src/sensors/fall_detection.c
+  src/drivers/lsm6dso_fifo.c
   src/sensors/motion.c
   src/sensors/imu.c
   src/drivers/wio_sx1262.c
