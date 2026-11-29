@@ -1,6 +1,32 @@
 # Bench validation / 实板验证摘要
 
 
+## Firmware 1.6.22 over Memfault Wi-Fi OTA, live, 2026-11-29
+
+C01, T01 and T02 images were built on the team Mac from `ad11dd1` plus
+patches 0001–0003 and checked against the Team 2 public key. Board
+`E0:72:A1:D8:3D:60` (the former Wi-Fi T01, still on non-Wi-Fi tag 1.6.6)
+received a one-time wired Wi-Fi baseline: `esptool` wrote the signed T02
+image to the primary slot at `0x20000` in 4.3 s, leaving MCUboot and the
+settings partition untouched. It booted as `version=1.6.22 tag=2
+confirmed=1`; the Wi-Fi profile saved in its 1.5.x days was still present.
+
+| Check | Observed result |
+| --- | --- |
+| T02 on Memfault | `BG-T02`, software `buddyguard-tag` 1.6.22, hardware `xiao-esp32s3-wio-tag-v1-t02`, cohort `default`. `bg_wifi status`: `mode=auto usb=1 ble=0 allowed`; telemetry upload 194 bytes; OTA check up to date. |
+| Mode switch | `bg_wifi mode off` → `Wi-Fi idle: mode off`. `bg_wifi mode auto` restored it. |
+| One release for all | Memfault release 1.6.22 holds three payloads: counselor (`…-counselor-v1`), T01 (`…-tag-v1`) and T02 (`…-tag-v1-t02`). Activated on `ab-a-control`, `ab-b-fast` and `default`. |
+| C01 Wi-Fi OTA | With no Web client, C01 1.6.20 uploaded 29,463 bytes, logged `Wi-Fi OTA downloading 973787 bytes`, reached 90% after about 40 s and rebooted. MCUboot swapped, `Image health check complete; confirm result=0`, `bg status` → `version=1.6.22 … confirmed=1`. About 30 s after boot it logged `Wi-Fi allowed (mode auto)`, uploaded and reported up to date. |
+| Base OTA mode button | Web 1.4 on C01 1.6.22, T02 in `mode off`. Pressing the button (10 minutes): C01 result started, T02 queued → started over LoRa. The page then disconnected on purpose. T02 logged `WIFI_WINDOW 10 min`, `Wi-Fi base window 600 s`, `Wi-Fi allowed (mode off)`, uploaded 393 bytes and checked OTA. C01 reported `window=552s … allowed` and checked OTA. |
+
+Open items: Memfault lists `Hard Fault at Unknown Location` for
+`buddyguard-counselor` 1.6.12–1.6.20 (5 traces, symbols missing), matching
+the unexplained C01 restarts. Upload the matching ELF files to decode them;
+1.6.22 ELFs are kept beside the release images. On 1.6.20, HTTPS also failed
+(`errno=113`) after about 48 minutes of uptime with no Web client, so the
+BLE guard may not be the whole fix; watch 1.6.22 for repeats. Right after
+boot Wi-Fi stays idle for one 30 s cycle until the USB check has run.
+
 ## Web client with C01 1.6.20, live, 2026-11-29
 
 Chrome on macOS, `web 1.2` then `web 1.3`, C01 `1.6.20`. T01 was away, so a

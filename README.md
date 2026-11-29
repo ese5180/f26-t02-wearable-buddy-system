@@ -22,7 +22,7 @@ BuddyGuard helps camp counselors notice when a camper falls behind or may need h
 | **T01 · `1.6.18`** | Signed image confirmed. The FIFO fall detector, repeated local vibration, physical USER cancellation, fall-packet timeout and manual SOS were exercised. The detector observes for 3 s and requires the last 2 s to be still. The tag then gives the wearer 10 s to cancel. / 签名版已确认。实测短按取消、超时报疑似摔倒和长按 SOS。 |
 | **C01 · `1.6.20`** | Signed image confirmed. Rebooted into Web BLE advertising with two saved bonds and Wi-Fi configuration intact. On `1.6.19`, four physical motor cues and LoRa's three-attempt no-reply path passed single-board testing. / 新版已确认，保留配对与 Wi-Fi 设置。旧版单板已验证短振队列和三次查询上限。 |
 | **T01 → C01 → Web** | One-tag check-in was visible on the Web with C01 `1.6.19` and T01 `1.6.18` after exiting tag maintenance. Web roll-call GPS passed on `1.6.16`; earlier bench runs also verified gathering and status recovery. / 已看到单标签上线，早期版本已走通网页点名定位、集合和签到恢复。 |
-| **Wi-Fi fleet** | C01 uploaded telemetry and checked Memfault releases on `1.6.19`. Final-build Wi-Fi download, confirmation and rollback remain to be tested. / 已实测遥测和检查发布，最终版本的下载、确认和回滚待测。 |
+| **Wi-Fi fleet · `1.6.22`** | One Memfault release carries the C01, T01 and T02 images (per-tag hardware versions). C01 downloaded, swapped and confirmed 1.6.22 over Wi-Fi; T02 reports to Memfault. The Web **基地 OTA 模式** button opened Wi-Fi on C01 and, over LoRa, on T02. Rollback of a faulty image over Wi-Fi remains to be tested. / 一个 release 同时包含三块板的镜像；C01 已经通过 Wi-Fi OTA 升级到 1.6.22；网页按钮经 LoRa 打开了 T02 的 Wi-Fi。Wi-Fi 回滚待测。 |
 
 See the [bench evidence](docs/VALIDATION.md), [fall-confirmation design](docs/FALL_DETECTION.md) and [C01 BLE recovery procedure](docs/WEB_ROLL_CALL.md#c01-connect-and-recover-1620).
 
