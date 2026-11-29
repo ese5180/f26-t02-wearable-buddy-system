@@ -60,7 +60,8 @@ bool bg_radio_exchange_accept(struct bg_radio_exchange *e,
 	/* GATHER and POSSIBLE_FALL require a typed ACK. Preserve legacy support for
 	 * pre-existing packets whose older peers may use an untyped ACK. */
 	if (expected == BG_RADIO_ACK && frame[5] != e->frame[3] &&
-		(frame[5] != 0 || e->frame[3] == BG_RADIO_GATHER || e->frame[3] == BG_RADIO_POSSIBLE_FALL)) {
+		(frame[5] != 0 || e->frame[3] == BG_RADIO_GATHER || e->frame[3] == BG_RADIO_POSSIBLE_FALL ||
+		 e->frame[3] == BG_RADIO_WIFI_WINDOW)) {
 		return false;
 	}
 	if (bg_radio_is_alert(e->frame[3]) && sys_get_le16(frame + 10) != sys_get_le16(e->frame + 10)) {

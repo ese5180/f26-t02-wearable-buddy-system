@@ -26,6 +26,8 @@ void bg_app_position(uint8_t tag, int32_t lat_e7, int32_t lon_e7, uint8_t age_s)
 void bg_app_position_status(uint8_t tag, uint8_t source, uint32_t related,
 			   enum bg_app_position_status status);
 void bg_app_reachability(uint8_t tag, uint32_t related, enum bg_app_reachability status);
+/* Wi-Fi window result per device: tag 0 = C01 itself. Uses the gather result codes. */
+void bg_app_wifi_done(uint8_t tag, uint32_t request, enum bg_app_gather_result result);
 #else
 static inline void bg_app_init(void) {}
 static inline void bg_app_poll(void) {}
@@ -68,6 +70,12 @@ static inline void bg_app_reachability(uint8_t tag, uint32_t related, enum bg_ap
 	ARG_UNUSED(tag);
 	ARG_UNUSED(related);
 	ARG_UNUSED(status);
+}
+static inline void bg_app_wifi_done(uint8_t tag, uint32_t request, enum bg_app_gather_result result)
+{
+	ARG_UNUSED(tag);
+	ARG_UNUSED(request);
+	ARG_UNUSED(result);
 }
 #endif
 #endif

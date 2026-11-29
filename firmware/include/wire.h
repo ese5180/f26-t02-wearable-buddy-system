@@ -12,7 +12,10 @@ enum bg_radio_type {
 	BG_RADIO_STATUS = 1, BG_RADIO_ACK, BG_RADIO_SOS, BG_RADIO_QUERY, BG_RADIO_REPLY,
 	BG_RADIO_GATHER, BG_RADIO_POSITION, BG_RADIO_LOCATE,
 	BG_RADIO_POSSIBLE_FALL = 9, BG_RADIO_INCIDENT_POSITION,
+	/* C01 -> tag: allow Wi-Fi (Memfault upload/OTA) for frame[9] minutes. Typed ACK. */
+	BG_RADIO_WIFI_WINDOW,
 };
+enum { BG_WIFI_WINDOW_MAX_MIN = 60 };
 enum { BG_POSITION_NO_FIX = UINT8_MAX };
 struct bg_position_frame {
 	int32_t latitude_e7, longitude_e7;

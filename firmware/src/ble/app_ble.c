@@ -12,14 +12,15 @@
 #include "gnss.h"
 #include "radio_link.h"
 #include "roster.h"
+#include "wifi_fleet.h"
 #include "wire.h"
 
 LOG_MODULE_REGISTER(bg_app, LOG_LEVEL_INF);
 
 enum { VERSION = 1, CONTROL_SIZE = 16, EVENT_SIZE = 20 };
-enum { SYNC = 1, GATHER, ROLL_CALL, ALERT_SEEN, ALERT_RESOLVE };
+enum { SYNC = 1, GATHER, ROLL_CALL, ALERT_SEEN, ALERT_RESOLVE, WIFI_WINDOW };
 enum { TAG_STATE = 1, SOS, GATHER_RESULT, SYNC_DONE, TAG_POSITION, POSSIBLE_FALL,
-	POSITION_STATUS, REACHABILITY, ALERT_STATE };
+	POSITION_STATUS, REACHABILITY, ALERT_STATE, WIFI_RESULT };
 enum { ALERT_RECEIVED = 0, ALERT_VIEWED, ALERT_RESOLVED };
 
 struct event {
@@ -39,7 +40,9 @@ static struct {
 static bool open_alerts_overflow;
 static uint8_t tag_state[BG_MAX_TAGS + 1];
 static uint32_t boot_id, newest_id, pending_request;
-static uint32_t roll_calls[8];
+static uint32_t roll_calls[8], wifi_requests[4];
+static size_t wifi_request_next;
+static uint8_t wifi_minutes;
 static size_t queued, cache_next;
 static size_t roll_call_next;
 static int64_t next_snapshots;
@@ -95,7 +98,7 @@ static void encode_event(const struct event *e)
 
 	if (e->kind == TAG_POSITION) {
 		value = MIN(e->value + elapsed_ms(e->time_ms, now) / 1000, 255);
-	} else if (e->kind != SYNC_DONE && e->kind != POSITION_STATUS) {
+	} else if (e->kind != SYNC_DONE && e->kind != POSITION_STATUS && e->kind != WIFI_RESULT) {
 		data = elapsed_ms(e->time_ms, now);
 	}
 	payload[0] = VERSION;
@@ -247,6 +250,39 @@ static void gather_request(uint8_t tag, uint32_t request)
 	});
 }
 
+/* Live result only (not history): data carries the window length in minutes. */
+static void wifi_event(uint8_t tag, uint32_t request, enum bg_app_gather_result result)
+{
+	queue_event((struct event){.time_ms = k_uptime_get(), .request = request,
+		.kind = WIFI_RESULT, .tag = tag, .value = result, .data = wifi_minutes});
+}
+
+static void wifi_window_request(uint8_t minutes, uint32_t request)
+{
+	for (size_t i = 0; i < ARRAY_SIZE(wifi_requests); ++i) {
+		if (wifi_requests[i] == request) {
+			return; /* repeated write of the same request */
+		}
+	}
+	wifi_requests[wifi_request_next] = request;
+	wifi_request_next = (wifi_request_next + 1) % ARRAY_SIZE(wifi_requests);
+	wifi_minutes = minutes;
+	if (!IS_ENABLED(CONFIG_BUDDYGUARD_WIFI)) {
+		wifi_event(0, request, BG_APP_REJECTED);
+	} else {
+		/* C01 joins Wi-Fi once this BLE client disconnects (the worker skips HTTPS meanwhile). */
+		bg_wifi_base_window((uint32_t)minutes * 60U);
+		wifi_event(0, request, BG_APP_STARTED);
+	}
+	int queued = bg_radio_wifi_window_for_app(minutes, request);
+	LOG_INF("Web Wi-Fi window %u min, tag mask 0x%x", minutes, queued);
+	for (uint8_t tag = 1; queued > 0 && tag <= BG_MAX_TAGS; ++tag) {
+		if (queued & BIT(tag)) {
+			wifi_event(tag, request, BG_APP_QUEUED);
+		}
+	}
+}
+
 static bool update_alert(uint32_t alert_id, uint32_t alert_boot, uint8_t state)
 {
 	if (!alert_id || alert_boot != boot_id) {
@@ -291,8 +327,10 @@ static ssize_t control_write(struct bt_conn *conn, const struct bt_gatt_attr *at
 	}
 	const uint8_t *data = buf;
 	uint32_t request = sys_get_le32(data + 4);
-	if (data[0] != VERSION || data[1] < SYNC || data[1] > ALERT_RESOLVE ||
-	    !request || data[3] != 0 || (data[1] != GATHER && data[2] != 0)) {
+	if (data[0] != VERSION || data[1] < SYNC || data[1] > WIFI_WINDOW ||
+	    !request || data[3] != 0 || (data[1] != GATHER && data[2] != 0) ||
+	    (data[1] == WIFI_WINDOW && (sys_get_le32(data + 8) < 1 ||
+	     sys_get_le32(data + 8) > BG_WIFI_WINDOW_MAX_MIN || sys_get_le32(data + 12) != 0))) {
 		LOG_WRN("Web Control rejected: invalid frame (op=%u)", data[1]);
 		return BT_GATT_ERR(BT_ATT_ERR_VALUE_NOT_ALLOWED);
 	}
@@ -316,6 +354,8 @@ static ssize_t control_write(struct bt_conn *conn, const struct bt_gatt_attr *at
 		return BT_GATT_ERR(BT_ATT_ERR_VALUE_NOT_ALLOWED);
 	} else if (data[1] == GATHER) {
 		gather_request(data[2], request);
+	} else if (data[1] == WIFI_WINDOW) {
+		wifi_window_request((uint8_t)sys_get_le32(data + 8), request);
 	} else if (data[1] == ROLL_CALL) {
 		for (size_t i = 0; i < ARRAY_SIZE(roll_calls); ++i) {
 			if (roll_calls[i] == request) {
@@ -429,6 +469,13 @@ void bg_app_reachability(uint8_t tag, uint32_t related, enum bg_app_reachability
 		.request = related, .value = status};
 	k_mutex_lock(&app_lock, K_FOREVER);
 	record_event(&e);
+	k_mutex_unlock(&app_lock);
+}
+
+void bg_app_wifi_done(uint8_t tag, uint32_t request, enum bg_app_gather_result result)
+{
+	k_mutex_lock(&app_lock, K_FOREVER);
+	wifi_event(tag, request, result);
 	k_mutex_unlock(&app_lock);
 }
 

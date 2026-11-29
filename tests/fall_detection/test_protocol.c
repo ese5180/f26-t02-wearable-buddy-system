@@ -1,5 +1,6 @@
 #include <assert.h>
 #include <stdio.h>
+#include <string.h>
 #include "wire.h"
 #include "radio_history.h"
 #include "radio_exchange.h"
@@ -44,5 +45,21 @@ int main(void)
     assert(out.age_s==in.age_s && out.latitude_e7==in.latitude_e7 && out.longitude_e7==in.longitude_e7);
     assert(!bg_position_decode(location,BG_POSITION_FRAME_SIZE,&out));
     assert(!bg_incident_position_decode(location,BG_POSITION_FRAME_SIZE,&out));
+    /* WIFI_WINDOW: minutes in byte 9 (1..60), typed ACK only. */
+    uint8_t win[BG_RADIO_FRAME_SIZE];
+    bg_radio_frame_encode(win,BG_RADIO_WIFI_WINDOW,2,500);
+    assert(win[3]==11 && !bg_radio_frame_valid(win,sizeof(win))); /* 0 minutes */
+    win[9]=30; assert(bg_radio_frame_valid(win,sizeof(win)));
+    win[9]=61; assert(!bg_radio_frame_valid(win,sizeof(win)));
+    win[9]=30;
+    bg_radio_exchange_start(&e,win,0,100,10);
+    assert(bg_radio_exchange_next(&e,0)==BG_EXCHANGE_SEND);
+    bg_radio_exchange_sent(&e,0);
+    memcpy(ack,win,sizeof(ack)); ack[3]=BG_RADIO_ACK; ack[5]=0;
+    assert(bg_radio_frame_valid(ack,sizeof(ack)));
+    assert(!bg_radio_exchange_accept(&e,ack,sizeof(ack))); /* untyped ACK refused */
+    ack[5]=BG_RADIO_GATHER; assert(!bg_radio_exchange_accept(&e,ack,sizeof(ack)));
+    ack[5]=BG_RADIO_WIFI_WINDOW; assert(bg_radio_exchange_accept(&e,ack,sizeof(ack)) && !e.active);
     puts("possible-fall protocol, ACK, session deduplication and incident GPS: PASS");
+    puts("WIFI_WINDOW frame and typed ACK: PASS");
 }

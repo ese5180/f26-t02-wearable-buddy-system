@@ -91,3 +91,17 @@ remove the bond on C01 and forget BG-C01 in the host OS Bluetooth settings if
 listed. Use one browser tab to pair again. A successful recovery reaches
 encrypted BLE and `SYNC_DONE`. Use `bg status` to confirm the running image
 after OTA. Routine updates keep the existing bonds.
+
+
+## Base OTA mode (1.6.22)
+
+Field operation uses BLE and LoRa only. At base the counselor presses **基地 OTA 模式** in the Web client to open a temporary Wi-Fi window on C01 and every enrolled tag. During the window each board uploads Memfault diagnostics and checks for a release; afterwards it returns to its saved `bg_wifi mode`. The window lives in RAM only, so a reboot also ends it.
+
+Control opcode 6 (WIFI_WINDOW): byte 0 = 1, byte 1 = 6, bytes 2–3 = 0, bytes 4–7 a new non-zero request ID, bytes 8–11 the window in minutes (1–60, little-endian), bytes 12–15 = 0. C01 rejects any other value. C01 opens its own window, then queues LoRa type 11 to each tag in its roster. Byte 9 of the 12-byte LoRa frame carries the minutes. The tag answers with a typed ACK (byte 5 = 11); C01 retries up to three times, as it does for GATHER.
+
+| Indication kind | Byte 2 | Byte 3 | Bytes 8–11 | Bytes 12–15 |
+| --- | --- | --- | --- | --- |
+| 10 Wi-Fi window result | 0 = C01, 1–3 = tag | 0 queued, 1 window started, 2 no LoRa ACK, 3 rejected (firmware without Wi-Fi) | Control request ID | Window length in minutes |
+
+Kind 10 is live only (event ID 0) and is not replayed by SYNC. C01 does not use HTTPS while a BLE client is connected, so the Web client disconnects on purpose after the results arrive, does not auto-reconnect, and shows when the window ends. Over USB, `bg_wifi window <minutes>` opens the same window on one board and `bg_wifi window 0` closes it.
+

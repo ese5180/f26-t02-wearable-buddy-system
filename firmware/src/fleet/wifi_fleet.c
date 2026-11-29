@@ -6,6 +6,8 @@
  *   off  - never; field operation is BLE + LoRa only.
  *   auto - only while the board is docked on a computer/powered USB hub (default).
  *   on   - whenever the camp network is in range (e.g. a wall charger at base).
+ * `bg_wifi window <min>`, the Web "基地 OTA 模式" button (Control op 6) or a LoRa
+ * WIFI_WINDOW from C01 (tags) opens a temporary window that overrides the mode.
  * In every mode the worker stays off the network while a BLE central (the Web page
  * or an SMP client) is connected: the HTTPS handshake and BLE encryption share the
  * mbedTLS/PSA heap, and on 1.6.20 the pair failed (BLE AES -141, TLS ECONNABORTED)
@@ -14,6 +16,7 @@
  * Wi-Fi 只在基地用：开关存 NVS；有 BLE 连接时不联网；找不到网络就关射频、5 分钟后再试。
  */
 #include <errno.h>
+#include <stdlib.h>
 #include <string.h>
 #include <time.h>
 #include <zephyr/dfu/flash_img.h>
@@ -34,11 +37,19 @@
 #include "fleet.h"
 #include "presence.h"
 #include "wifi_fleet.h"
+#include "wire.h"
 
 LOG_MODULE_REGISTER(bg_wifi, LOG_LEVEL_INF);
 enum { WIFI_MODE_OFF, WIFI_MODE_AUTO, WIFI_MODE_ON };
 static const char *const mode_names[] = {"off", "auto", "on"};
 static atomic_t wifi_mode = ATOMIC_INIT(WIFI_MODE_AUTO);
+static atomic_t window_until_s; /* uptime seconds; Web/LoRa "base OTA mode" */
+
+static uint32_t window_left_s(void)
+{
+	int32_t left = (int32_t)(atomic_get(&window_until_s) - (int32_t)(k_uptime_get() / 1000));
+	return left > 0 ? (uint32_t)left : 0;
+}
 static struct { char ssid[33], password[65]; } profile;
 static struct net_if *iface;
 static struct net_mgmt_event_callback ip_event;
@@ -166,6 +177,9 @@ static void cloud_cycle(void)
 static const char *blocked_reason(void)
 {
 	if (!atomic_get(&provisioned)) { return "not provisioned"; }
+	if (window_left_s()) {
+		return bg_presence_status().connected ? "BLE client connected" : NULL;
+	}
 	switch (atomic_get(&wifi_mode)) {
 	case WIFI_MODE_OFF: return "mode off";
 	case WIFI_MODE_AUTO: if (!bg_fleet_usb_host_active()) { return "auto: not docked on USB"; } break;
@@ -221,6 +235,13 @@ static void worker(void *a, void *b, void *c)
 }
 K_THREAD_DEFINE(bg_wifi_thread, 12288, worker, NULL, NULL, NULL, 8, 0, 0);
 
+void bg_wifi_base_window(uint32_t seconds)
+{
+	atomic_set(&window_until_s, seconds ? (atomic_val_t)(k_uptime_get() / 1000 + seconds) : 0);
+	LOG_INF("Wi-Fi base window %u s", (unsigned)seconds);
+	k_sem_give(&wake);
+}
+
 void bg_wifi_start(void)
 {
 	iface = net_if_get_first_wifi();
@@ -250,11 +271,19 @@ static int cmd_wifi(const struct shell *sh, size_t argc, char **argv)
 	if (argc == 2 && !strcmp(argv[1], "status")) {
 		const struct net_linkaddr *mac = net_if_get_link_addr(iface);
 		const char *block = blocked_reason();
-		shell_print(sh, "wifi configured=%u MAC=%02X:%02X:%02X:%02X:%02X:%02X mode=%s usb=%u ble=%u %s%s",
+		shell_print(sh, "wifi configured=%u MAC=%02X:%02X:%02X:%02X:%02X:%02X mode=%s window=%us usb=%u ble=%u %s%s",
 			(unsigned)atomic_get(&provisioned), mac->addr[0], mac->addr[1], mac->addr[2],
 			mac->addr[3], mac->addr[4], mac->addr[5], mode_names[atomic_get(&wifi_mode)],
+			(unsigned)window_left_s(),
 			(unsigned)bg_fleet_usb_host_active(), (unsigned)bg_presence_status().connected,
 			block ? "idle: " : "allowed", block ? block : ""); return 0;
+	}
+	if (argc == 3 && !strcmp(argv[1], "window")) {
+		char *end;
+		unsigned long minutes = strtoul(argv[2], &end, 10);
+		if (*end || minutes > BG_WIFI_WINDOW_MAX_MIN) { return -EINVAL; }
+		bg_wifi_base_window((uint32_t)minutes * 60U);
+		shell_print(sh, "Wi-Fi window %lu min", minutes); return 0;
 	}
 	if (argc == 3 && !strcmp(argv[1], "mode")) {
 		for (uint8_t m = WIFI_MODE_OFF; m <= WIFI_MODE_ON; m++) {
@@ -283,5 +312,5 @@ static int cmd_wifi(const struct shell *sh, size_t argc, char **argv)
 	}
 	return -EINVAL;
 }
-SHELL_CMD_ARG_REGISTER(bg_wifi, NULL, "status | check | mode <off|auto|on> | provision <ssid hex> <psk hex> <project key>",
+SHELL_CMD_ARG_REGISTER(bg_wifi, NULL, "status | check | mode <off|auto|on> | window <0..60 min> | provision <ssid hex> <psk hex> <project key>",
 	cmd_wifi, 2, 3);

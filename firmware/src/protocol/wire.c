@@ -39,7 +39,9 @@ bool bg_radio_frame_valid(const uint8_t *data, size_t size)
 	return data && size == BG_RADIO_FRAME_SIZE && data[0] == 'B' &&
 		data[1] == 'G' && data[2] == 1 &&
 		((data[3] >= BG_RADIO_STATUS && data[3] <= BG_RADIO_GATHER) ||
-		 data[3] == BG_RADIO_LOCATE || data[3] == BG_RADIO_POSSIBLE_FALL) &&
+		 data[3] == BG_RADIO_LOCATE || data[3] == BG_RADIO_POSSIBLE_FALL ||
+		 (data[3] == BG_RADIO_WIFI_WINDOW && data[9] >= 1 &&
+		  data[9] <= BG_WIFI_WINDOW_MAX_MIN)) &&
 		data[4] > 0 && data[4] <= BG_MAX_TAGS;
 }
 

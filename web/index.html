@@ -81,10 +81,15 @@
   .b-online { color: var(--green); background: #e5f6ec; } .b-other { color: #5b3cc4; background: #efeafe; }
   .b-maint { color: #5b3cc4; background: #efeafe; } .b-missing { color: var(--orange); background: #fff1e0; }
   .b-notseen { color: var(--gray); background: #eef0f3; } .b-sos { color: #fff; background: var(--red); margin-left: 6px; }
-  #gather, #rollcall { padding: 12px 14px; display: flex; align-items: center; gap: 10px; border-top: 1px solid var(--line); }
-  #rollcall { flex-wrap: wrap; }
-  #gatherText, #rcText { font-size: 12px; color: var(--sub); }
-  #rcText { flex-basis: 100%; }
+  #gather, #rollcall, #wifiMode { padding: 12px 14px; display: flex; align-items: center; gap: 10px; border-top: 1px solid var(--line); }
+  #rollcall, #wifiMode { flex-wrap: wrap; }
+  #gatherText, #rcText, #wifiText { font-size: 12px; color: var(--sub); }
+  #rcText, #wifiText { flex-basis: 100%; }
+  #gather button, #wifiMode button { white-space: nowrap; flex-shrink: 0; }
+  #wifiMin { font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+  #otaBar { display: none; align-items: center; gap: 12px; background: #e8f0fe; color: #174ea6; padding: 10px 18px;
+            border-bottom: 1px solid #c6dafc; font-weight: 600; }
+  #otaBar button { margin-left: auto; }
   #alerts .row, #log .row { padding: 8px 14px; border-bottom: 1px solid var(--line); }
   #alerts .row:last-child, #log .row:last-child { border-bottom: 0; }
   #alerts .empty, #log .empty { padding: 12px 14px; color: var(--sub); }
@@ -113,6 +118,7 @@
 </header>
 <div id="warn"></div>
 <div id="linkBar"><span id="linkText"></span><button id="linkBtn" class="primary">重新连接 C01</button></div>
+<div id="otaBar"><span id="otaText"></span><button id="otaClose">知道了</button></div>
 <div id="gapBar"><span id="gapText"></span><button id="gapClose">知道了</button></div>
 <div id="alarm" role="alertdialog" aria-modal="true" aria-labelledby="alarmTitle">
   <div class="card">
@@ -154,6 +160,13 @@
         <button id="btnGather" disabled>集合</button>
         <span id="gatherText">连接 C01 并选中一个标签后才能集合。</span>
       </div>
+      <div id="wifiMode">
+        <button id="btnWifi" disabled title="WIFI_WINDOW：01 06 00 00 + 新请求号 + 分钟数。C01 自己开 Wi-Fi，并用 LoRa 通知每个已登记标签">基地 OTA 模式</button>
+        <select id="wifiMin" title="Wi-Fi 打开多久，到时自动回到 BLE + LoRa">
+          <option value="10">10 分钟</option><option value="30" selected>30 分钟</option><option value="60">60 分钟</option>
+        </select>
+        <span id="wifiText">在营地按一下：C01 和标签打开 Wi-Fi，上传诊断、检查 Memfault 更新，到时自动关。</span>
+      </div>
     </section>
     <section class="card">
       <h2>告警</h2>
@@ -185,7 +198,7 @@ const EVT  = "8ed898b1-50a1-4dad-8779-2bfa73ed78b9";
 // Also listen on Nordic UART, in case the friend's board sends GPS as text there.
 const NUS  = "6e400001-b5a3-f393-e0a9-e50e24dcca9e";
 const OPTIONAL_SERVICES = [SVC, NUS];
-const WEB_VERSION = "web 1.3 · 2026-11-29";   // record this with the firmware versions when testing
+const WEB_VERSION = "web 1.4 · 2026-11-29";   // record this with the firmware versions when testing
 const DISPLAYED = [1, 2, 3];               // first-version UI: T01–T03 (protocol covers 1..8)
 const DEFAULT_CENTER = [39.95215, -75.19060];   // Penn Engineering quad (test area)
 
@@ -200,7 +213,12 @@ const KIND_POS_STATUS = 7;  // value: 0 waiting, 1 fresh, 2 previous fix stale, 
                             //       bits 8-23 age (s) of the last fix C01 knows, 0xFFFF = none
 const KIND_LORA = 8;        // value: 0 waiting, 1 reply, 2 no reply; request_id = Missing event ID; data = age ms
 const KIND_ALERT_STATE = 9; // value: 1 seen, 2 resolved; request_id = original SOS / fall event ID; data = age ms
-const OP_SEEN = 4, OP_RESOLVED = 5;   // Control: req (4-7) new, alert event ID (8-11), C01 boot ID (12-15)
+const OP_SEEN = 4, OP_RESOLVED = 5;
+// Control op 6 WIFI_WINDOW: 01 06 00 00 | request | minutes (1..60, LE) | 0. C01 -> LoRa type 11 to each tag.
+// Event kind 10 WIFI_RESULT: tag 0 = C01, 1..3 = tags; value 0 queued, 1 Wi-Fi window started, 2 no LoRa ACK,
+// 3 rejected (no Wi-Fi in that firmware); request = Control request; data = minutes. Live only (event ID 0).
+const OP_WIFI_WINDOW = 6, KIND_WIFI = 10;
+const WIFI_RESULT_NAMES = ["已排队", "已进入 Wi-Fi 模式", "没回 LoRa ACK", "不支持（固件没有 Wi-Fi）"];   // Control: req (4-7) new, alert event ID (8-11), C01 boot ID (12-15)
 const POS_STATUS_NAMES = ["等待中", "已拿到新定位", "沿用旧定位", "没有 GPS 定位", "标签没回复"];
 const POS_SOURCE_NAMES = ["点名", "SOS", "可能摔倒", "失联"];
 const GATHER_NAMES = ["QUEUED", "STARTED", "NO_ACK", "REJECTED"];
@@ -290,7 +308,7 @@ async function sendSync() {
 // ---------- Event frames (C01 -> PC), 20 bytes ----------
 function handleBytes(bytes, src, sim = false) {
   const now = Date.now();
-  if (bytes.length === 20 && bytes[0] === 1 && bytes[1] >= 1 && bytes[1] <= 9) {
+  if (bytes.length === 20 && bytes[0] === 1 && bytes[1] >= 1 && bytes[1] <= 10) {
     handleEvent(bytes, src, now, sim);
     return;
   }
@@ -416,6 +434,15 @@ function handleEvent(b, src, now, sim = false) {
     case KIND_LORA: {
       text = `LORA_REACH ${label} ${["等待中", "LoRa 有回复", "LoRa 没回复"][value] || "状态 " + value} · 失联事件 #${req} · ${data} ms 前${idText}`;
       if (tagID >= 1 && tagID <= 8) ensureTag(tagID).lora = value;
+      break;
+    }
+    case KIND_WIFI: {
+      const who = tagID === 0 ? "C01" : label;
+      text = `WIFI_WINDOW ${who} ${WIFI_RESULT_NAMES[value] || "状态 " + value} · ${data} 分钟 · req ${req}`;
+      if (wifiWin && wifiWin.req === req) {
+        wifiWin.results.set(who, value);
+        maybeFinishWifi();
+      }
       break;
     }
     case KIND_ALERT_STATE: {
@@ -742,6 +769,55 @@ async function sendGather() {
   } catch (e) {
     gather.pending = false; gather.phase = "writefail"; gather.err = e.message;
   }
+  render();
+}
+
+// ---------- Base OTA mode: Wi-Fi window for C01 + all tags ----------
+// C01 cannot use HTTPS while this page holds the BLE link, so after the results arrive the page
+// disconnects on purpose and does not auto-reconnect. The window ends on its own.
+let wifiWin = null, wifiTimer = null;
+async function sendWifiWindow() {
+  if (!ctrlChar || !synced) return;
+  const minutes = parseInt($("wifiMin").value, 10) || 30;
+  wifiWin = { req: randomReq(), minutes, sentAt: Date.now(), results: new Map(), phase: "sending" };
+  clearTimeout(wifiTimer);
+  wifiTimer = setTimeout(() => finishWifi(true), 15000);
+  render();
+  try {
+    await writeControl(controlFrame(OP_WIFI_WINDOW, 0, wifiWin.req, minutes, 0), `WIFI_WINDOW ${minutes} 分钟 req ${wifiWin.req}`);
+    wifiWin.phase = "waiting";
+  } catch (e) {
+    clearTimeout(wifiTimer);
+    wifiWin.phase = "writefail"; wifiWin.err = e.message;
+  }
+  render();
+}
+function maybeFinishWifi() {
+  if (!wifiWin || wifiWin.phase === "done") return;
+  const c01 = wifiWin.results.get("C01");
+  if (c01 === 3) { clearTimeout(wifiTimer); wifiWin.phase = "rejected"; return; }
+  // C01 reports itself first and the queued tags right after; give those frames a moment to arrive.
+  clearTimeout(wifiWin.settle);
+  wifiWin.settle = setTimeout(() => {
+    const pending = [...wifiWin.results.values()].some((v) => v === 0);
+    if (wifiWin.results.get("C01") === 1 && !pending) finishWifi(false);
+  }, 800);
+}
+function finishWifi(timedOut) {
+  if (!wifiWin || wifiWin.phase === "done" || wifiWin.phase === "rejected" || wifiWin.phase === "writefail") return;
+  clearTimeout(wifiTimer);
+  if (!wifiWin.results.has("C01")) { wifiWin.phase = "noreply"; render(); return; }
+  wifiWin.phase = "done";
+  wifiWin.until = wifiWin.sentAt + wifiWin.minutes * 60000;
+  for (const [k, v] of wifiWin.results) if (v === 0) wifiWin.results.set(k, timedOut ? 2 : v);
+  const tagsText = [...wifiWin.results].filter(([k]) => k !== "C01")
+    .map(([k, v]) => `${k} ${v === 1 ? "✅" : "❌ " + (WIFI_RESULT_NAMES[v] || v)}`).join("，") || "没有已登记的标签";
+  $("otaText").textContent = `📶 基地 OTA 模式到 ${clock(new Date(wifiWin.until))}：C01 和标签正在连 Wi-Fi，上传诊断、检查 Memfault 更新（${tagsText}）。网页已断开蓝牙，用完点「连接 C01」。`;
+  $("otaBar").style.display = "flex";
+  addLog({ dir: "info", text: "基地 OTA 模式已开启，主动断开蓝牙让 C01 上网（不自动重连）" });
+  userDisconnect = true;
+  clearTimeout(reconnectTimer);
+  try { if (device && device.gatt.connected) device.gatt.disconnect(); } catch {}
   render();
 }
 
@@ -1178,7 +1254,23 @@ function drawMap() {
 function ctrlConnected() { return !!(device && device.gatt && device.gatt.connected) || demoMode; }
 
 // ---------- Render ----------
+function renderWifi() {
+  $("btnWifi").disabled = !ctrlChar || !synced || !!(wifiWin && (wifiWin.phase === "sending" || wifiWin.phase === "waiting"));
+  let wt = "在营地按一下：C01 和标签打开 Wi-Fi，上传诊断、检查 Memfault 更新，到时自动关。";
+  if (!ctrlChar && !(wifiWin && wifiWin.phase === "done")) wt = "连接 C01 后才能切换到基地 OTA 模式。";
+  if (wifiWin) {
+    const list = [...wifiWin.results].map(([k, v]) => `${k}：${WIFI_RESULT_NAMES[v] || v}`).join(" · ");
+    wt = { sending: "发送中…", waiting: "等 C01 和标签确认… " + list,
+           done: `已开启到 ${wifiWin.until ? clock(new Date(wifiWin.until)) : ""} · ${list}`,
+           rejected: "C01 固件不支持 Wi-Fi 窗口（需要 1.6.22 或更新）",
+           noreply: "C01 没有回应（固件可能还是旧版本）",
+           writefail: "没送到 C01：" + (wifiWin.err || "") }[wifiWin.phase] || wt;
+  }
+  $("wifiText").textContent = wt;
+}
+
 function render() {
+  renderWifi();
   // Tags (T01–T03 always; other tags only once they appear)
   const list = [...tags.values()].filter((t) => DISPLAYED.includes(t.id) || t.fix || t.status !== "notseen" || t.alarm);
   $("tags").innerHTML = list.map((t) => {
@@ -1329,6 +1421,8 @@ $("linkBtn").onclick = () => reconnectPrevious();
 $("gapClose").onclick = () => { $("gapBar").style.display = "none"; };
 $("btnGather").onclick = () => sendGather();
 $("btnRollCall").onclick = () => sendRollCall();
+$("btnWifi").onclick = () => sendWifiWindow();
+$("otaClose").onclick = () => { $("otaBar").style.display = "none"; };
 $("btnDemo").onclick = () => runDemo();
 $("btnSimFall").onclick = () => simulateFallSignal();
 $("alerts").addEventListener("click", (e) => {

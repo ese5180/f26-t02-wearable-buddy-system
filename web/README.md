@@ -2,7 +2,7 @@
 
 `index.html` is the counselor's computer view. It connects to `BG-C01` over Web Bluetooth, shows each tag's state and last GPS fix on a map, raises a full-screen alarm for SOS and Possible Fall, and sends roll call, gather and alert-handling commands. The wire format is in [WEB_ROLL_CALL.md](../docs/WEB_ROLL_CALL.md). / 电脑端网页：通过 Web Bluetooth 连接 C01，显示标签状态和定位，SOS 与疑似摔倒全屏报警，并发送点名、集合和告警处理命令。
 
-Version: `web 1.3 · 2026-11-29` (shown next to the page title). Tested against C01 `1.6.20` and T01 `1.6.18`.
+Version: `web 1.4 · 2026-11-29` (shown next to the page title). Tested against C01 `1.6.20` and T01 `1.6.18`.
 
 ## Run
 
@@ -33,6 +33,7 @@ C01 accepts one central at a time. Close other tabs, phones or nRF Connect sessi
 | Location | TAG_POSITION (kind 5) updates the map marker, trail and fix age. POSITION_STATUS (kind 7) shows waiting, fresh, stale, no fix or no reply for roll call and each alert. |
 | Roll call | `01 03 00 00` + new request ID. Each tag row shows replied / no reply / waiting. |
 | Gather | `01 02 <tag> 00` + new request ID. Shows queued, started, no ACK or rejected. |
+| Base OTA mode | `01 06 00 00` + request ID + minutes. C01 and every enrolled tag open Wi-Fi for 10/30/60 minutes to upload diagnostics and take Memfault OTA, then return to BLE + LoRa. The page shows each board's result (kind 10) and then disconnects on purpose, because C01 skips HTTPS while a BLE client is connected. See [WEB_ROLL_CALL.md](../docs/WEB_ROLL_CALL.md#base-ota-mode-1622). |
 | Testing | **演示数据** replays example frames. **模拟收到摔倒信号** or the **F** key injects a local fall + position without touching C01. |
 
 ## Pairing recovery

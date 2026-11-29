@@ -4,6 +4,7 @@
 #include <zephyr/dfu/mcuboot.h>
 #include <zephyr/kernel.h>
 #include <zephyr/sys/atomic.h>
+#include <zephyr/sys/util.h>
 #include <soc/usb_serial_jtag_struct.h>
 #include "memfault/core/platform/device_info.h"
 #include "memfault/metrics/metrics.h"
@@ -14,6 +15,19 @@
 
 static atomic_t usb_host_active;
 
+/* Tag images carry a compiled tag ID, so every tag needs its own image. A distinct
+ * hardware version per tag lets ONE Memfault release hold the counselor image and
+ * each tag's image, and update the whole system together. T01 keeps the original
+ * string so its existing Memfault identity is unchanged.
+ * 每枚标签的镜像不同：用各自的 hardware version，一个 release 就能同时更新全部设备。 */
+#if defined(CONFIG_BUDDYGUARD_COUNSELOR)
+#define BG_HW_VERSION "xiao-esp32s3-wio-counselor-v1"
+#elif CONFIG_BUDDYGUARD_TAG_ID == 1
+#define BG_HW_VERSION "xiao-esp32s3-wio-tag-v1"
+#else
+#define BG_HW_VERSION "xiao-esp32s3-wio-tag-v1-t0" STRINGIFY(CONFIG_BUDDYGUARD_TAG_ID)
+#endif
+
 void memfault_platform_get_device_info(sMemfaultDeviceInfo *info)
 {
 	*info = (sMemfaultDeviceInfo){
@@ -23,8 +37,7 @@ void memfault_platform_get_device_info(sMemfaultDeviceInfo *info)
 		.software_version = APP_VERSION_STRING,
 		/* Cloud hardware variants distinguish the two product roles, even
 		 * though both currently use the same development kit. */
-		.hardware_version = IS_ENABLED(CONFIG_BUDDYGUARD_COUNSELOR) ?
-			"xiao-esp32s3-wio-counselor-v1" : "xiao-esp32s3-wio-tag-v1",
+		.hardware_version = BG_HW_VERSION,
 	};
 }
 

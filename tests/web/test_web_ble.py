@@ -47,7 +47,8 @@ MOCK = r"""
       const v = new DataView(bytes.buffer, bytes.byteOffset, 16), op = bytes[1], tag = bytes[2], req = v.getUint32(4, true);
       const reject = (why) => { window.__rejected.push([op, why]); throw new Error("GATT operation failed: " + why); };
       if (bytes.length !== 16) reject("length");
-      if (bytes[0] !== 1 || op < 1 || op > 5 || !req || bytes[3] !== 0 || (op !== 2 && tag !== 0)) reject("invalid frame");
+      if (bytes[0] !== 1 || op < 1 || op > 6 || !req || bytes[3] !== 0 || (op !== 2 && tag !== 0)) reject("invalid frame");
+      if (op === 6 && (v.getUint32(8, true) < 1 || v.getUint32(8, true) > 60 || v.getUint32(12, true) !== 0)) reject("invalid window");
       if (!subscribed) reject("subscribe to Event first");
       if (op !== 1 && !synced) reject("SYNC first");
       if (op === 4 || op === 5) {
@@ -68,6 +69,14 @@ MOCK = r"""
           evt.push(frame(4, 0, window.__syncResult || 0, 0, req, 0));
         } else if (op === 3) {
           if (tag === 0 || tag === 1) setTimeout(() => evt.push(frame(5, 1, 0, 0, Math.round(39.955 * 1e7), Math.round(-75.19 * 1e7))), 300);
+        } else if (op === 6) {
+          const min = v.getUint32(8, true);
+          if (window.__wifiReject) { evt.push(frame(10, 0, 3, 0, req, min)); return; }
+          evt.push(frame(10, 0, 1, 0, req, min));
+          evt.push(frame(10, 1, 0, 0, req, min));
+          evt.push(frame(10, 2, 0, 0, req, min));
+          setTimeout(() => evt.push(frame(10, 1, 1, 0, req, min)), 300);
+          setTimeout(() => evt.push(frame(10, 2, 2, 0, req, min)), 600);
         } else if (op === 2) {
           evt.push(frame(3, tag, 0, 0, req, 3));
           setTimeout(() => evt.push(frame(3, tag, 1, nextEv++, req, 120)), 300);
@@ -367,7 +376,7 @@ async def run_session():
         await pg.add_init_script(MOCK)
         await pg.route("https://unpkg.com/**", lambda r: r.abort())
         await pg.goto(PAGE)
-        assert "web 1.3" in await pg.inner_text("#webVer")
+        assert "web 1.4" in await pg.inner_text("#webVer")
         await pg.click("#btnConnect"); await pg.wait_for_timeout(2300)
         assert await pg.evaluate("synced") is True
         assert await pg.is_enabled("#btnRollCall"), "roll call enabled after SYNC_DONE"
@@ -432,6 +441,45 @@ async def run_session():
         await b.close()
     print("ok session: reconnect, gating, missing, gap")
 
+async def run_wifi():
+    errors = []
+    async with async_playwright() as p:
+        b = await p.chromium.launch(); pg = await b.new_page(viewport={"width": 1280, "height": 900})
+        pg.on("pageerror", lambda e: errors.append(str(e)))
+        await pg.add_init_script(MOCK)
+        await pg.route("https://unpkg.com/**", lambda r: r.abort())
+        await pg.goto(PAGE)
+        assert await pg.is_disabled("#btnWifi")
+        await pg.click("#btnConnect"); await pg.wait_for_timeout(2300)
+        assert await pg.is_enabled("#btnWifi")
+        # Old firmware / no Wi-Fi: C01 answers "rejected" -> page stays connected
+        await pg.evaluate("window.__wifiReject = true")
+        await pg.click("#btnWifi"); await pg.wait_for_timeout(400)
+        assert "不支持" in await pg.inner_text("#wifiText"), await pg.inner_text("#wifiText")
+        assert await pg.evaluate("__dev.gatt.connected") is True
+        await pg.evaluate("window.__wifiReject = false")
+        # Normal: 10 minutes; C01 started, T01 ACK, T02 no ACK -> page disconnects on purpose
+        await pg.select_option("#wifiMin", "10")
+        n_conn = await pg.evaluate("window.__connects")
+        await pg.click("#btnWifi"); await pg.wait_for_timeout(1800)
+        w = await pg.evaluate("window.__written")
+        f = [x for x in w if x[1] == 6][-1]
+        assert f[:4] == [1, 6, 0, 0] and f[8:] == [10, 0, 0, 0, 0, 0, 0, 0] and f[4:8] != [0, 0, 0, 0], f
+        assert await pg.evaluate("window.__rejected") == [], await pg.evaluate("window.__rejected")
+        assert await pg.is_visible("#otaBar")
+        ota = await pg.inner_text("#otaText")
+        assert "T01 ✅" in ota and "T02 ❌" in ota and "基地 OTA 模式到" in ota, ota
+        assert await pg.evaluate("__dev.gatt.connected") is False
+        await pg.wait_for_timeout(3000)
+        assert await pg.evaluate("window.__connects") == n_conn, "no auto-reconnect after base OTA mode"
+        assert not await pg.is_visible("#linkBar"), "no link-lost bar for an intended disconnect"
+        logs = await pg.evaluate("logRows.map(r => r.text).join('|')")
+        assert "WIFI_WINDOW C01 已进入 Wi-Fi 模式" in logs and "WIFI_WINDOW T02 没回 LoRa ACK" in logs
+        assert not errors, errors
+        await b.close()
+    print("ok wifi window: op 6, kind 10, intended disconnect")
+
+asyncio.run(run_wifi())
 asyncio.run(run_session())
 asyncio.run(run_fail())
 asyncio.run(run(False))

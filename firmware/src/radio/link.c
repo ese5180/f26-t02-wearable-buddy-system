@@ -17,10 +17,11 @@
 #include "haptics.h"
 #include "imu.h"
 #include "roster.h"
+#include "wifi_fleet.h"
 
 LOG_MODULE_REGISTER(bg_lora, LOG_LEVEL_INF);
 
-struct request { uint32_t app_request; uint8_t type, tag, source; };
+struct request { uint32_t app_request; uint8_t type, tag, source, arg; };
 /* During a missing investigation QUERY is followed by a direct LOCATE. */
 static struct request missing_locate;
 K_MSGQ_DEFINE(requests, sizeof(struct request), 8, 1);
@@ -86,6 +87,8 @@ static void report_timeout(const uint8_t *frame)
 	uint8_t tag = frame[4];
 	if (frame[3] == BG_RADIO_GATHER) {
 		bg_app_gather_done(tag, app_request, BG_APP_NO_ACK);
+	} else if (frame[3] == BG_RADIO_WIFI_WINDOW) {
+		bg_app_wifi_done(tag, app_request, BG_APP_NO_ACK);
 	} else if (frame[3] == BG_RADIO_LOCATE) {
 		bg_app_position_status(tag, request_source, app_request, BG_APP_FIX_NO_REPLY);
 	} else if (frame[3] == BG_RADIO_QUERY && request_source == BG_ALERT_MISSING) {
@@ -147,6 +150,19 @@ static void receive_gather(uint8_t *frame, uint16_t seq)
 	}
 	bg_radio_history_record(&history, frame);
 	LOG_INF("GATHER vibration started seq=%u", seq);
+	acknowledge(frame);
+}
+
+static void receive_wifi_window(uint8_t *frame, uint16_t seq)
+{
+	if (bg_radio_history_contains(&history, frame)) {
+		atomic_inc(&counters[RX_DUPLICATES]);
+		acknowledge(frame);
+		return;
+	}
+	bg_radio_history_record(&history, frame);
+	LOG_INF("WIFI_WINDOW %u min seq=%u", frame[9], seq);
+	bg_wifi_base_window((uint32_t)frame[9] * 60U);
 	acknowledge(frame);
 }
 
@@ -235,11 +251,14 @@ static void dispatch(uint8_t *frame, int16_t rssi, int8_t snr)
 				.source = BG_ALERT_MISSING, .app_request = app_request};
 		} else if (exchange.frame[3] == BG_RADIO_GATHER) {
 			bg_app_gather_done(tag, app_request, BG_APP_STARTED);
+		} else if (exchange.frame[3] == BG_RADIO_WIFI_WINDOW) {
+			bg_app_wifi_done(tag, app_request, BG_APP_STARTED);
 		}
 		app_request = 0;
 		LOG_INF("%s tag=T%02u type=%u seq=%u attempt=%u rssi=%d snr=%d",
 			exchange.frame[3] == BG_RADIO_QUERY ? "QUERY complete" :
-				exchange.frame[3] == BG_RADIO_GATHER ? "GATHER confirmed" : "ACK",
+				exchange.frame[3] == BG_RADIO_GATHER ? "GATHER confirmed" :
+				exchange.frame[3] == BG_RADIO_WIFI_WINDOW ? "WIFI_WINDOW confirmed" : "ACK",
 			tag, exchange.frame[3], seq, exchange.attempts, rssi, snr);
 	} else if (was_active && type != BG_RADIO_ACK) {
 		atomic_inc(&counters[RX_INTERLEAVED]);
@@ -278,6 +297,9 @@ static void dispatch(uint8_t *frame, int16_t rssi, int8_t snr)
 	} else if (!IS_ENABLED(CONFIG_BUDDYGUARD_COUNSELOR) &&
 		type == BG_RADIO_GATHER && tag == CONFIG_BUDDYGUARD_TAG_ID) {
 		receive_gather(frame, seq);
+	} else if (!IS_ENABLED(CONFIG_BUDDYGUARD_COUNSELOR) &&
+		type == BG_RADIO_WIFI_WINDOW && tag == CONFIG_BUDDYGUARD_TAG_ID) {
+		receive_wifi_window(frame, seq);
 	} else if (IS_ENABLED(CONFIG_BUDDYGUARD_TAG_POSITION) &&
 		   type == BG_RADIO_LOCATE && tag == CONFIG_BUDDYGUARD_TAG_ID) {
 		respond_position(seq);
@@ -314,6 +336,9 @@ static void begin_request(const struct request *r, uint32_t now)
 {
 	uint8_t frame[BG_RADIO_FRAME_SIZE];
 	make_frame(frame, r->type, r->tag, ++next_sequence);
+	if (r->type == BG_RADIO_WIFI_WINDOW) {
+		frame[9] = r->arg;
+	}
 	app_request = r->app_request;
 	request_source = r->source;
 	if (r->type == BG_RADIO_LOCATE && r->source == BG_APP_ROLL_CALL) {
@@ -498,6 +523,22 @@ int bg_radio_locate_group_for_app(uint32_t request)
 		return -ENOENT;
 	}
 	return enqueue(BG_RADIO_LOCATE, (uint8_t)tags, request);
+}
+
+int bg_radio_wifi_window_for_app(uint8_t minutes, uint32_t request)
+{
+	uint32_t tags = bg_roster_known_mask();
+	int queued = 0;
+	if (!IS_ENABLED(CONFIG_BUDDYGUARD_COUNSELOR) || !minutes || minutes > BG_WIFI_WINDOW_MAX_MIN) {
+		return -EINVAL;
+	}
+	for (uint8_t tag = 1; tag <= BG_MAX_TAGS; ++tag) {
+		if ((tags & BIT(tag)) && enqueue_request((struct request){.app_request = request,
+			.type = BG_RADIO_WIFI_WINDOW, .tag = tag, .arg = minutes}) == 0) {
+			queued |= BIT(tag);
+		}
+	}
+	return queued;
 }
 
 struct bg_radio_stats bg_radio_get_stats(void)
