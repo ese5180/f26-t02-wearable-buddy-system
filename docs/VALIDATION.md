@@ -8,7 +8,13 @@ secondary-slot USB trial from `1.6.19`, the board reported `confirmed=1`,
 `maintenance=0` and `advertising=1`. A USB status read showed both of the
 previously stored bonds (`bonds=2`) and the configured Wi-Fi profile. The
 new capacity is four bonds. The encrypted Web subscription and SYNC are
-separate from BLE connection status. See the [recovery instructions](WEB_ROLL_CALL.md#c01-connect-and-recover-1620).
+separate from BLE connection status. No Web connection attempt was observed
+during the post-upgrade bench capture. The old-bond reconnect and SYNC
+remain open. See the [recovery instructions](WEB_ROLL_CALL.md#c01-connect-and-recover-1620).
+
+On the earlier C01 `1.6.19` and T01 `1.6.18` pair, C01 logged
+`ONLINE tag=T01` once the tag left maintenance mode. The operator
+confirmed T01 was visible as online in the Web client.
 
 ## C01 alert and haptics, 2026-11-29
 

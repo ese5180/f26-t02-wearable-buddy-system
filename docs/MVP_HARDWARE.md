@@ -6,11 +6,12 @@ Team 02 · Jet2Holiday · XIAO ESP32S3 + Wio-SX1262 B2B
 
 | Device / 设备 | Verified / 已验证 | Open / 待验证 |
 | --- | --- | --- |
-| T01, `1.6.16` | L76K acquired an outdoor fix and T01 replied to one LoRa location request with a valid position. LSM6DSO motion, button SOS and GATHER short vibration were verified on the bench. / 实测户外定位、点名坐标回传、IMU 动静状态、按键 SOS 和集合短振。 | Repeat GPS cold starts and test the enclosed, battery-powered tag. / 复测 GPS 冷启动、装壳和电池供电。 |
-| C01, `1.6.16` | GATT `SYNC`, one-tag LoRa roll call and forwarding `TAG_POSITION` to the live Web client were verified. C01 also reported its own GPS fix and uploaded telemetry to Memfault. / 实测 BLE 同步、单标签点名、网页位置更新、C01 自身定位和云端遥测。 | Three-tag roll call and signed Wi-Fi OTA regression on the final build. / 三标签联测及最终固件的 Wi-Fi 签名更新回归。 |
+| T01, `1.6.18` | Signed and confirmed. Physical fall-prompt cancellation, timeout LoRa transmission, and long-press SOS tested. / 签名启动、按键取消、超时发摔倒包和长按 SOS 已测。 | Controlled falls with the assembled tag, incident location on the Web, GPS cold starts and battery operation. / 装壳摔倒、事件定位、GPS 冷启动和电池待测。 |
+| C01, `1.6.20` | Signed and confirmed. BLE advertised with two stored bonds and the Wi-Fi profile retained. Four motor cues and the LoRa retry limit were verified on `1.6.19`. / 新版保留配对和 Wi-Fi，上一版实测短振队列与查询上限。 | Encrypted Web reconnect/SYNC, live triage with three tags, and signed Wi-Fi download and rollback on the final build. / 待验收加密重连、三标签和最终版 OTA。 |
 
-C01 `1.6.19` was also signed, confirmed, and tested with the attached motor.
-See the [single-board results](VALIDATION.md#c01-alert-and-haptics-2026-11-29).
+The `1.6.16` baseline passed single-tag Web roll-call GPS and GATHER.
+C01 `1.6.19` with T01 `1.6.18` also showed the tag online in the Web
+client. See the [dated results](VALIDATION.md).
 
 Tags broadcast BLE presence. SOS, queries, GATHER and on-demand GPS use LoRa P2P. The browser sends commands and receives events over a direct BLE connection to C01. Both roles use Wi-Fi at base for Memfault diagnostics and signed OTA. See the [Web roll-call contract](WEB_ROLL_CALL.md).
 

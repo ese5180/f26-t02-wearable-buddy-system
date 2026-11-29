@@ -15,11 +15,16 @@
 
 BuddyGuard helps camp counselors notice when a camper falls behind or may need help. Campers wear screen-free tags. The counselor carries C01, which scans the tags' BLE heartbeats, uses LoRa P2P for field messages, and connects locally to the counselor's web interface over BLE. C01 can use Wi-Fi at base for device diagnostics and signed updates. See the [refined concept](docs/CONCEPT.md).
 
-## T01 fall confirmation · Firmware 1.6.18
+## MVP status / 当前进度
 
-A possible fall requires an impact, a supporting low-acceleration or rotation cue, and two continuous seconds of stillness at the end of a three-second observation window. The tag pulses its motor about once per second for up to ten seconds. A press of Wio USER confirms the wearer is OK and ends the prompt. At timeout the tag sends a separate Possible Fall alert and follows its ACK with a position or no-fix report. Outside this prompt, a long press sends a manual SOS.
+| Device or path | Latest verified result |
+| --- | --- |
+| **T01 · `1.6.18`** | Signed image confirmed. The FIFO fall detector, repeated local vibration, physical USER cancellation, fall-packet timeout and manual SOS were exercised. The detector observes for 3 s and requires the last 2 s to be still. The tag then gives the wearer 10 s to cancel. / 签名版已确认。实测短按取消、超时报疑似摔倒和长按 SOS。 |
+| **C01 · `1.6.20`** | Signed image confirmed. Rebooted into Web BLE advertising with two saved bonds and Wi-Fi configuration intact. On `1.6.19`, four physical motor cues and LoRa's three-attempt no-reply path passed single-board testing. / 新版已确认，保留配对与 Wi-Fi 设置。旧版单板已验证短振队列和三次查询上限。 |
+| **T01 → C01 → Web** | One-tag check-in was visible on the Web with C01 `1.6.19` and T01 `1.6.18` after exiting tag maintenance. Web roll-call GPS passed on `1.6.16`; earlier bench runs also verified gathering and status recovery. / 已看到单标签上线，早期版本已走通网页点名定位、集合和签到恢复。 |
+| **Wi-Fi fleet** | C01 uploaded telemetry and checked Memfault releases on `1.6.19`. Final-build Wi-Fi download, confirmation and rollback remain to be tested. / 已实测遥测和检查发布，最终版本的下载、确认和回滚待测。 |
 
-标签先观察冲击、转动或低重力线索及随后静止。判定疑似摔倒后每秒短振，10 秒内按 USER 表示安全。超时才发独立的摔倒告警，收到 ACK 后补定位或无定位结果。平时长按仍是手动 SOS。 [Implementation and bench commands](docs/FALL_DETECTION.md)
+See the [bench evidence](docs/VALIDATION.md), [fall-confirmation design](docs/FALL_DETECTION.md) and [C01 BLE recovery procedure](docs/WEB_ROLL_CALL.md#c01-connect-and-recover-1620).
 
 ## Start here
 
@@ -29,18 +34,9 @@ A possible fall requires an impact, a supporting low-acceleration or rotation cu
 - [Firmware source map](firmware/README.md) links each feature to its code and build configuration.
 - [Bench validation](docs/VALIDATION.md) records the exact versions and tests for one tag and one counselor.
 
-## Two-board MVP baseline · Firmware 1.6.16
+## MVP demo / 演示入口
 
-The November 22 integration run used one student tag (T01) and one counselor gateway (C01). Both boards booted signed `1.6.16` images and reported `confirmed=1`.
-
-- **Routine check-in.** Tags already broadcast BLE heartbeats. C01 reports online, missing and recovered states. When a heartbeat goes missing, C01 asks over LoRa for tag status. The status frames carry motion information. / 平时签到已经自动运行。C01 按 BLE 心跳判断在线、失联和恢复，失联后用 LoRa 查询标签状态。
-- **Roll-call GPS.** The browser requests a roll call over BLE. C01 then asks each tag it has seen since boot for one recent valid fix over LoRa and forwards each accepted fix as a BLE `TAG_POSITION` event. The two-board test returned a valid T01 fix, and the team confirmed the Web map updates. A tag with no fresh fix leaves its previous map position and timestamp in place. / 网页点名的 GPS 回传已实现。点一次名，标签通过 LoRa 回一次有效定位，由 C01 转给网页。[Web integration](docs/WEB_ROLL_CALL.md)
-- **IMU, SOS and gather.** T01 reports moving or still. In that baseline, a strong impact triggered the same SOS path as the Wio USER button. The bench tests verified button SOS and a GATHER request that started one short vibration with a LoRa ACK. / 这一旧版台架基线中，撞击也会触发 SOS。
-- **GPS and fleet management.** Both boards obtained GPS fixes outdoors. C01's Wi-Fi telemetry upload to Memfault was verified independently of the Web BLE session.
-
-To reproduce the demo, build both roles using the [MVP handoff](docs/MVP_HARDWARE.md). Open the team's Web client in live BLE mode, connect to `BG-C01`, wait for T01 to appear online, and tap **Roll call** when the tag has a fresh fix. Look for a new **last-location time** even if the marker stays in the same place. The C01 USB command `bg locate` exercises the same LoRa path.
-
-复现时先确认 T01 在线、有有效定位，再点一次名，检查网页最后定位时间是否刷新。
+Use the [MVP hardware guide](docs/MVP_HARDWARE.md) to build both roles. Connect the Web client to `BG-C01`, subscribe to Event, send SYNC and wait for SYNC_DONE. For roll call, get a fresh tag GPS fix, click once and check the marker's last-fix time. The C01 USB command `bg locate` exercises the same LoRa path.
 
 ### Location triggers / 定位发送条件
 
@@ -49,9 +45,9 @@ GPS reports are event-triggered. The tag sends a position over LoRa to C01, and 
 | Trigger / 触发事件 | Expected behavior / 行为 | Status / 进度 |
 | --- | --- | --- |
 | Possible fall / 疑似摔倒 | The tag sends the fall alert and its available GPS position. / 标签发出疑似摔倒告警，并回传可用位置。 | T01 confirmation and post-ACK GPS implemented in 1.6.18. C01/Web integration pending. / 标签端已实现，待 C01 和网页联测。 |
-| Missing check-in / 丢签到 | When BLE heartbeats time out, C01 requests the missing tag's position over LoRa. / BLE 心跳超时后，C01 用 LoRa 向对应标签查位置。 | LoRa status query is available. GPS request pending. / 已能查状态，查位置待接。 |
+| Missing check-in / 丢签到 | When BLE heartbeats time out, C01 requests the missing tag's position over LoRa. / BLE 心跳超时后，C01 用 LoRa 向对应标签查位置。 | C01 queries location after a reply to the LoRa status query. Live tag/Web verification remains open. / C01 已实现查状态后查位置，待实板和网页联测。 |
 | Web roll call / 网页点名 | C01 asks each enrolled tag for one position per roll call. / C01 逐个向已登记标签查一次位置。 | Verified with T01 and C01. / 单标签实测通过。 |
-| Manual SOS / 手动 SOS | The tag sends the SOS and its available GPS position. / 标签发出手动 SOS，并回传可用位置。 | Button SOS verified on the baseline. T01 post-ACK GPS is implemented. / 旧版已验证按键 SOS，新版已实现标签端定位回传。 |
+| Manual SOS / 手动 SOS | The tag sends the SOS and its available GPS position. / 标签发出手动 SOS，并回传可用位置。 | T01 SOS transmission is verified on 1.6.18. The paired alert-and-position path still needs a latest-build end-to-end test. / 标签端已测发包，告警和定位联动待验收。 |
 
 Send the alert promptly while obtaining location. When a fresh fix or LoRa reply is unavailable, keep the last received location and timestamp visible and show the outcome. / 告警先发，定位有结果再更新。无新定位或无回包时，网页保留最近位置和时间，并显示本次结果。
 
@@ -62,8 +58,27 @@ Send the alert promptly while obtaining location. When a fresh fix or LoRa reply
 Complete the [3.11 MVP checkoff checklist](docs/MVP_CHECKOFF.md) before marking the demo ready. The checklist maps the implementation and bench tests to HRS/SRS and records the submission steps. / 按 [3.11 完成与验收清单](docs/MVP_CHECKOFF.md) 联调、实测和提交。
 
 - Provision T02 and T03, run the 30-minute three-tag offline test, and verify LoRa when a tag stops checking in or two tags send SOS during roll call. / 完成三标签离线联测，覆盖丢签到和双标签并发 SOS。
-- Run the C01/T01/Web acceptance checks for fall, missing position requests, and local vibration. / 联测摔倒、丢签到定位和辅导员短振，核对网页对新消息的处理。
+- Reuse the old bond on C01 `1.6.20` and verify encrypted Event subscription and SYNC. Then test the live SOS, fall and missing alerts from radio receipt through C01 vibration, location result and Web display. / 先验收新版旧配对重连，再联测三类告警、短振和定位。
 - Verify signed Wi-Fi OTA through Memfault at base. Disconnect the Web BLE session before updating C01, then reconnect after confirmation. Publish the matching firmware, Web entry point and README, then submit the README PDF to Gradescope. / 基地通过 Memfault 做 Wi-Fi 签名更新。C01 更新前断开网页 BLE，确认新版本后重新连接。更新 GitHub 后从同一版 README 导出 PDF 提交。
+
+## Rental estimates / 当前估价
+
+Prices are modeled per summer quarter. Amounts are in USD.
+
+| Offer | Kit | Modeled rental |
+| --- | --- | ---: |
+| Paid pilot | 3 tags and 1 counselor unit | $199 + $15 shipping |
+| Standard | 8 tags and 1 counselor unit | $649 + shipping at cost |
+| Multi-kit reservation | 3+ standard kits reserved in advance by one operator | $599 per kit + shipping at cost |
+
+The existing BOM estimates $258.12 in materials for a pilot kit and $605.83
+for an eight-tag kit at single-unit prices. It still includes the earlier
+counselor LCD assumption. Reconcile that line with the current Web and motor
+design before updating costs. The $650 finished standard-kit cost is a
+model target. The model estimates 1.71 years to pay back at $649 and 75%
+summer utilization, assuming $40 in annual cloud cost per owned kit.
+Demand, eight-tag capacity, finished-kit costs and commercial cloud pricing
+still need validation. [BOM assumptions](docs/CONCEPT.md#383-hardware-bom) · [Financial model](docs/CONCEPT.md#385-financial-model)
 
 ## 3.6 Fleet Management submission
 
