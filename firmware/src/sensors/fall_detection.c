@@ -30,7 +30,7 @@ struct bg_fall_config bg_fall_default_config(void)
 #else
 	return (struct bg_fall_config) {
 		.pre_ms = 2000,
-		.post_ms = 3000,
+		.post_ms = 4000,
 		.impact_mg = 2500,
 		.low_mg = 800,
 		.cue_ms = 30,
@@ -51,7 +51,7 @@ struct bg_fall_config bg_fall_test_config(void)
 	 * Low/rotation cues are still measured and reported, just not required. */
 	return (struct bg_fall_config) {
 		.pre_ms = 2000,
-		.post_ms = 2000,
+		.post_ms = 3000,
 		.impact_mg = 1200,
 		.low_mg = 800,
 		.cue_ms = 20,

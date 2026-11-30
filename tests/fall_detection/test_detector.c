@@ -28,27 +28,27 @@ static void init(void)
 static void test_rules(void)
 {
     init(); run(60000,1000,0); assert(!d.candidates);
-    feed(3000,0); run(3100,1000,0);
+    feed(3000,0); run(4100,1000,0);
     assert(d.result.decision==BG_FALL_NO_CUE && d.rejected==1);
-    init(); run(80,300,0); feed(3000,0); run(3100,1000,0);
+    init(); run(80,300,0); feed(3000,0); run(4100,1000,0);
     assert(d.accepted==1 && d.result.low_cue && !d.result.rotation_cue);
     run(1000,3000,4000); assert(d.candidates==1); /* cooldown */
-    init(); run(80,1000,4000); feed(3000,0); run(3100,1000,0);
+    init(); run(80,1000,4000); feed(3000,0); run(4100,1000,0);
     assert(d.accepted==1 && d.result.rotation_cue && !d.result.low_cue);
-    init(); feed(3000,0); run(80,1000,4000); run(3100,1000,0);
+    init(); feed(3000,0); run(80,1000,4000); run(4100,1000,0);
     assert(d.accepted==1); /* rotation after impact */
-    init(); feed(3000,0); run(600,1000,0); run(100,1000,4000); run(2500,1000,0);
+    init(); feed(3000,0); run(600,1000,0); run(100,1000,4000); run(3500,1000,0);
     assert(!d.accepted && d.result.decision==BG_FALL_NO_CUE); /* late rotation */
-    init(); run(40,300,0); feed(3000,0); run(3100,1000,0);
+    init(); run(40,300,0); feed(3000,0); run(4100,1000,0);
     assert(!d.accepted); /* cue too short */
-    init(); run(80,300,0); run(1100,1000,0); feed(3000,0); run(3100,1000,0);
+    init(); run(80,300,0); run(1100,1000,0); feed(3000,0); run(4100,1000,0);
     assert(!d.accepted); /* old cue */
-    init(); run(80,300,0); feed(3000,0); run(3100,1000,1000);
+    init(); run(80,300,0); feed(3000,0); run(4100,1000,1000);
     assert(d.result.decision==BG_FALL_NOT_STILL);
     init(); run(80,300,0); feed(3000,0);
     for(unsigned i=0;i<16;++i) { run(180,1000,0); run(20,2000,0); }
     assert(!d.accepted); /* disconnected quiet samples cannot accumulate */
-    init(); run(80,300,0); feed(3000,0); run(2700,1000,0); run(400,1700,900);
+    init(); run(80,300,0); feed(3000,0); run(3700,1000,0); run(400,1700,900);
     assert(d.result.decision==BG_FALL_NOT_STILL); /* motion resumed before the deadline */
     init(); run(80,300,0); feed(3000,0); t+=100;
     assert(feed(1000,0)==BG_FALL_INVALID_DATA); run(1000,1000,0);
@@ -57,7 +57,7 @@ static void test_rules(void)
     assert(d.result.decision==BG_FALL_INVALID_DATA && d.rejected==1);
     init(); t-=20; assert(feed(1000,0)==BG_FALL_INVALID_DATA);
     /* A 50 ms cue is inclusive (six observations spaced 10 ms apart). */
-    init(); run(60,300,0); feed(3000,0); run(3100,1000,0); assert(d.accepted==1);
+    init(); run(60,300,0); feed(3000,0); run(4100,1000,0); assert(d.accepted==1);
     /* Rotation alone and continued vigorous activity do not become a fall. */
     init(); run(10000,1000,5000); assert(!d.candidates && !d.accepted);
     /* An accepted event is emitted once, even with continued quiet samples. */
@@ -65,7 +65,7 @@ static void test_rules(void)
     assert(d.accepted==1 && d.candidates==1 && d.state==BG_FALL_MONITORING);
     /* Same logic above 32-bit uptime rollover. */
     init(); bg_fall_init(&d,&d.config); t=(uint64_t)UINT32_MAX-1000;
-    run(2200,1000,0); run(80,300,0); feed(3000,0); run(3100,1000,0); assert(d.accepted==1);
+    run(2200,1000,0); run(80,300,0); feed(3000,0); run(4100,1000,0); assert(d.accepted==1);
     /* 2.5g is inclusive, below it cannot trigger. */
     init(); feed(2499,0); assert(!d.candidates); feed(2500,0); assert(d.candidates==1);
 }
@@ -76,14 +76,14 @@ static void test_cue_window(void)
     run(60,300,0);
     run(940,1000,0);
     feed(3000,0);
-    run(3100,1000,0);
+    run(4100,1000,0);
     assert(d.accepted == 1);
 
     init();
     run(60,300,0);
     run(950,1000,0);
     feed(3000,0);
-    run(3100,1000,0);
+    run(4100,1000,0);
     assert(d.result.decision == BG_FALL_NO_CUE);
 
     /* A brief new run must not hide an earlier valid rotation cue. */
@@ -92,51 +92,52 @@ static void test_cue_window(void)
     run(100,1000,0);
     run(20,1000,4000);
     feed(3000,0);
-    run(3100,1000,0);
+    run(4100,1000,0);
     assert(d.accepted == 1 && d.result.rotation_cue);
 }
 static void test_tuned_defaults(void)
 {
-    /* 1.6.26 wrist defaults: 0.8 g / 30 ms cue, +/-250 mg and 30 dps stillness. */
+    /* 1.6.26 wrist defaults: 0.8 g / 30 ms cue, +/-250 mg and 30 dps stillness;
+       1.6.28: decided 4 s after the last impact (box tumbling ~1 s after landing). */
     struct bg_fall_config c = bg_fall_default_config();
-    assert(c.impact_mg == 2500 && c.low_mg == 800 && c.cue_ms == 30 &&
+    assert(c.impact_mg == 2500 && c.post_ms == 4000 && c.low_mg == 800 && c.cue_ms == 30 &&
            c.still_band_mg == 250 && c.still_dps == 30 && c.require_cue);
     /* A 0.7 g dip for 40 ms (missed by the old rules) now supports the impact. */
     bg_fall_init(&d,&c); t=0; run(2100,1000,0);
-    run(40,700,0); feed(3000,0); run(3100,1000,0);
+    run(40,700,0); feed(3000,0); run(4100,1000,0);
     assert(d.accepted==1 && d.result.low_cue);
     /* Lying still with small hand tremor (+200 mg, 25 dps) still counts as still. */
     bg_fall_init(&d,&c); t=0; run(2100,1000,0);
-    run(40,700,0); feed(3000,0); run(3100,1200,436);
+    run(40,700,0); feed(3000,0); run(4100,1200,436);
     assert(d.accepted==1);
     /* A bare slap with no dip and no rotation is still rejected. */
     bg_fall_init(&d,&c); t=0; run(2100,1000,0);
-    feed(5000,0); run(3100,1000,0);
+    feed(5000,0); run(4100,1000,0);
     assert(d.result.decision==BG_FALL_NO_CUE);
 }
 static void test_bench_profile(void)
 {
-    /* Desk test profile: a light 1.2 g tap, no cue, still for 1 s -> accepted at +2 s. */
+    /* Desk test profile: a light 1.2 g tap, no cue, still for 1 s -> accepted at +3 s. */
     struct bg_fall_config c = bg_fall_test_config();
-    assert(!c.require_cue && c.impact_mg == 1200 && c.post_ms == 2000);
+    assert(!c.require_cue && c.impact_mg == 1200 && c.post_ms == 3000);
     bg_fall_init(&d,&c); t=0; run(2100,1000,0);
     feed(1199,0); run(2100,1000,0); assert(!d.candidates);
-    feed(1200,0); run(1990,1000,0); assert(!d.accepted); run(20,1000,0);
+    feed(1200,0); run(2990,1000,0); assert(!d.accepted); run(20,1000,0);
     assert(d.accepted==1 && !d.result.low_cue && !d.result.rotation_cue);
     /* Still required: handling it after the tap is NOT_STILL. */
     bg_fall_init(&d,&c); t=0; run(2100,1000,0);
     feed(1500,0);
-    { /* handled for 12 s: restarts stop 10 s after the first impact, then NOT_STILL */
+    { /* handled for 13 s: restarts stop 10 s after the first impact, then NOT_STILL */
         enum bg_fall_decision first = BG_FALL_NONE; uint8_t restarts = 0;
-        for (unsigned i = 0; i < 1210 && first == BG_FALL_NONE; ++i) {
+        for (unsigned i = 0; i < 1500 && first == BG_FALL_NONE; ++i) {
             restarts = d.result.reanchors; first = feed(1300,600);
         }
-        assert(first==BG_FALL_NOT_STILL && !d.accepted && restarts>10 && t<2100+12200);
+        assert(first==BG_FALL_NOT_STILL && !d.accepted && restarts>10 && t<2100+13200);
     }
     /* The same tap does nothing in the normal profile. */
-    init(); feed(1200,0); run(3100,1000,0); assert(!d.candidates);
+    init(); feed(1200,0); run(4100,1000,0); assert(!d.candidates);
     /* Normal profile still needs a cue after a hard impact. */
-    init(); feed(3000,0); run(3100,1000,0); assert(d.result.decision==BG_FALL_NO_CUE);
+    init(); feed(3000,0); run(4100,1000,0); assert(d.result.decision==BG_FALL_NO_CUE);
 }
 static void test_last_impact(void)
 {
@@ -144,14 +145,21 @@ static void test_last_impact(void)
      * (free fall, 8 g) landed 1.4 s later. Judge after the last impact. */
     struct bg_fall_config c = bg_fall_test_config();
     bg_fall_init(&d,&c); t=0; run(2100,1000,0);
-    feed(1500,0); run(1300,1050,600); run(100,200,0); feed(8000,0); run(2100,1000,0);
+    feed(1500,0); run(1300,1050,600); run(100,200,0); feed(8000,0); run(3100,1000,0);
     assert(d.accepted==1 && d.result.reanchors==1 && d.result.peak_mg==8000);
+    /* Bench 23:23:45: landed 2.9 g, tumbled ~1 s, then lay still. Decided at +3 s
+     * (test) / +4 s (normal) so the tumble no longer makes it NOT_STILL. */
+    bg_fall_init(&d,&c); t=0; run(2100,1000,0);
+    run(200,1000,2000); feed(2900,0); run(1050,1000,2600); run(2000,1000,0);
+    assert(d.accepted==1);
+    init(); run(80,300,0); feed(2900,0); run(1050,1000,2600); run(3000,1000,0);
+    assert(d.accepted==1);
     /* Normal profile: knees then hip; the second, later impact decides. */
-    init(); run(80,300,0); feed(3000,0); run(700,1300,1500); feed(4000,0); run(3100,1000,0);
+    init(); run(80,300,0); feed(3000,0); run(700,1300,1500); feed(4000,0); run(4100,1000,0);
     assert(d.accepted==1 && d.result.reanchors==1);
     /* A rejection no longer starts a cooldown: a fall 1 s later is detected. */
-    init(); feed(3000,0); run(3100,1000,0); assert(d.result.decision==BG_FALL_NO_CUE);
-    run(1000,1000,0); run(80,300,0); feed(3000,0); run(3100,1000,0);
+    init(); feed(3000,0); run(4100,1000,0); assert(d.result.decision==BG_FALL_NO_CUE);
+    run(1000,1000,0); run(80,300,0); feed(3000,0); run(4100,1000,0);
     assert(d.accepted==1 && d.candidates==2);
     /* After an accepted fall the cooldown still prevents a double report. */
     run(500,1000,0); feed(3000,0); assert(d.candidates==2);

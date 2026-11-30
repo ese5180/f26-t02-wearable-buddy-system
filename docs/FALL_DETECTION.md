@@ -49,7 +49,7 @@ those requires changing conversion/timing validation and retesting.
 | Candidate | Total acceleration magnitude >= 2500 mg, including gravity |
 | Low-acceleration support | Magnitude < 800 mg continuously for >= 30 ms, contained within the preceding 1000 ms (1.6.26; was 600 mg / 50 ms) |
 | Rotation support | Angular speed magnitude > 150 degrees/s continuously for >= 30 ms, within -1000 to +500 ms around the impact |
-| Observation window | 3000 ms after the candidate |
+| Observation window | 4000 ms after the candidate (1.6.28; was 3000 ms) |
 | Settling allowance | First 500 ms excluded from stillness confirmation |
 | Stillness | Acceleration magnitude 750–1250 mg inclusive AND angular speed < 30 degrees/s (1.6.26; was 850–1150 mg, 20 degrees/s) |
 | Required stillness | Continuous 2000 ms immediately before the observation window ends |
@@ -76,7 +76,17 @@ to 10 s after the first candidate; the decision is made after the LAST impact.
 Bench captures showed why: a 1.5 g pick-up opened the window and the real 8.8 g
 drop landed 1.7 s later, close to the deadline, so the old rule rejected it as
 NOT_STILL and then ignored the next 3 s. A rejected candidate now returns to
-monitoring immediately; only an accepted fall starts the cooldown. Quiet
+monitoring immediately; only an accepted fall starts the cooldown.
+
+**Why 1.6.28 waits one second longer.** Dropping the tag box from standing
+height (2026-11-29, 23:09–23:27) gave landings of 2.9–9.4 g, and the box often
+bounced or rolled for about 1 s before it lay still. With the 3 s (normal) / 2 s
+(test) window, two of six drops still ended NOT_STILL (23:23:45 by 58 ms). With
+4 s / 3 s and the 1.6.27 changes above, all six drops replay as POSSIBLE_FALL (assuming
+the box lay still after a capture ended), while none of the 23 taps, gentle
+shakes and pick-ups in the same session (peaks 1.2–2.1 g) trigger in the normal
+profile or with `bg fall test on 2500`. The cost is that every alert is raised
+1 s later. Quiet
 intervals separated by movement do not add up. Renewed motion before the decision resets the qualifying quiet interval.
 A sample gap above 30 ms or non-increasing time invalidates a candidate.
 
@@ -94,9 +104,9 @@ the usual 2 s of fresh history.
 | --- | --- | --- |
 | Candidate | >= 2500 mg | >= 1200 mg (`bg fall test on <mg>`, 1050–7000) |
 | Free-fall / rotation cue | one required | measured, not required |
-| Observation window | 3000 ms | 2000 ms |
+| Observation window | 4000 ms | 3000 ms (1.6.28; was 3000 / 2000 ms) |
 | Settling | 500 ms | 300 ms |
-| Stillness | 850–1150 mg, < 20 °/s, 2000 ms | 750–1250 mg, < 30 °/s, 1000 ms |
+| Stillness | 750–1250 mg, < 30 °/s, 2000 ms | 750–1250 mg, < 30 °/s, 1000 ms |
 | Cooldown | 5000 ms | 3000 ms |
 
 A firm tap or setting the tag down hard, then leaving it alone for about two
@@ -122,10 +132,11 @@ At timeout the tag queues one Possible Fall frame with the existing bounded LoRa
 ## Captures and USB commands
 
 The sample ring and frozen capture are static buffers. Capacity is
-`(pre_ms + post_ms) * 104 / 1000 + 16` samples each: **536** at the defaults.
-Each sample currently occupies 24 bytes, so the two arrays use **25,728 bytes**.
+`(pre_ms + post_ms) * 104 / 1000 + 16` samples each: **640** at the defaults
+(1.6.28; 536 before). Each sample currently occupies 24 bytes, so the two arrays
+use **30,720 bytes**.
 The small margin preserves at least the configured prehistory with nominal clock
-tolerance; dumps can contain slightly more than five seconds. Increasing windows
+tolerance; dumps can contain slightly more than six seconds. Increasing windows
 increases RAM use; check the linker report. Capture decisions also retain feature
 summaries. No heap allocation is performed during sample acquisition.
 

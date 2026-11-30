@@ -79,7 +79,7 @@ config BUDDYGUARD_FALL_POST_MS
 	int "Observation after impact (ms)"
 	depends on BUDDYGUARD_IMU
 	range 2000 5000
-	default 3000
+	default 4000
 
 config BUDDYGUARD_FALL_IMPACT_MG
 	int "Candidate acceleration magnitude (mg)"
