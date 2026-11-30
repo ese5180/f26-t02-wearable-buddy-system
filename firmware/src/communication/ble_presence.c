@@ -9,11 +9,11 @@
 #include <zephyr/settings/settings.h>
 #include <zephyr/sys/atomic.h>
 #include <zephyr/sys/util.h>
-#include "presence.h"
-#include "app_ble.h"
+#include "ble_presence.h"
+#include "ble_app.h"
 #include "protocol.h"
 #include "haptics.h"
-#include "radio_link.h"
+#include "lora_link.h"
 
 LOG_MODULE_REGISTER(bg_presence, LOG_LEVEL_INF);
 

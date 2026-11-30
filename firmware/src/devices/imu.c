@@ -4,7 +4,7 @@
 #include <zephyr/kernel.h>
 #include "imu.h"
 #include <string.h>
-#include "lsm6dso_fifo.h"
+#include "imu_lsm6dso_fifo.h"
 
 #if defined(CONFIG_BUDDYGUARD_IMU)
 #include <zephyr/device.h>

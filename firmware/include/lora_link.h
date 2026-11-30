@@ -1,5 +1,5 @@
-#ifndef BUDDYGUARD_RADIO_LINK_H
-#define BUDDYGUARD_RADIO_LINK_H
+#ifndef BUDDYGUARD_LORA_LINK_H
+#define BUDDYGUARD_LORA_LINK_H
 #include <stdint.h>
 /* Init after watchdog. Requests are queued; delivery is reported by the worker. */
 int bg_radio_init(void);

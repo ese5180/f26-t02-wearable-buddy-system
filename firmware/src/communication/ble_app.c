@@ -8,10 +8,10 @@
 #include <zephyr/logging/log.h>
 #include <zephyr/random/random.h>
 #include <zephyr/sys/byteorder.h>
-#include "app_ble.h"
+#include "ble_app.h"
 #include "gnss.h"
-#include "radio_link.h"
-#include "presence.h"
+#include "lora_link.h"
+#include "ble_presence.h"
 #include "fleet.h"
 #include "protocol.h"
 

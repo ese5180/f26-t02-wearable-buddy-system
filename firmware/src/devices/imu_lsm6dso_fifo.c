@@ -4,7 +4,7 @@
  */
 #include <errno.h>
 #include <string.h>
-#include "lsm6dso_fifo.h"
+#include "imu_lsm6dso_fifo.h"
 
 void bg_fifo_decoder_init(struct bg_fifo_decoder *d, uint64_t start_ms)
 {

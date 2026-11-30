@@ -10,8 +10,8 @@
 #include "memfault/metrics/metrics.h"
 #include "fleet.h"
 #include "imu.h"
-#include "radio_link.h"
-#include "presence.h"
+#include "lora_link.h"
+#include "ble_presence.h"
 
 #if defined(CONFIG_BUDDYGUARD_WIFI)
 #include <errno.h>

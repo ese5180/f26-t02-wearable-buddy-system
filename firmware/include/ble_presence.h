@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0 */
-#ifndef BUDDYGUARD_PRESENCE_H
-#define BUDDYGUARD_PRESENCE_H
+#ifndef BUDDYGUARD_BLE_PRESENCE_H
+#define BUDDYGUARD_BLE_PRESENCE_H
 #include <stdbool.h>
 #include <stdint.h>
 /* Init, tick and status run in main/shell context. Callbacks stay internal. */

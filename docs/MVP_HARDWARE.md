@@ -92,11 +92,11 @@ real tag events for the full checkoff. / 先单测马达，再用实板 SOS、�
 
 | Task / 任务 | Source / 文件 |
 | --- | --- |
-| Wio button and eligible tags / 板载按键和标签列表 | [input.c](../firmware/src/system/input.c), [presence.c](../firmware/src/communication/presence.c) |
-| LoRa messages, retries and vibration / LoRa 消息及振动 | [link.c](../firmware/src/communication/link.c), [protocol.c](../firmware/src/communication/protocol.c), [haptics.c](../firmware/src/drivers/haptics.c) |
-| GPS UART driver and application status / GPS 驱动和应用状态 | [gnss.c](../firmware/src/sensors/gnss.c), [l76k.overlay](../firmware/conf/l76k.overlay) |
-| Web GATT and location forwarding / 网页 GATT 与定位转发 | [app_ble.c](../firmware/src/communication/app_ble.c), [protocol.c](../firmware/src/communication/protocol.c) |
+| Wio button and eligible tags / 板载按键和标签列表 | [input.c](../firmware/src/system/input.c), [ble_presence.c](../firmware/src/communication/ble_presence.c) |
+| LoRa messages, retries and vibration / LoRa 消息及振动 | [lora_link.c](../firmware/src/communication/lora_link.c), [protocol.c](../firmware/src/communication/protocol.c), [haptics.c](../firmware/src/devices/haptics.c) |
+| GPS UART driver and application status / GPS 驱动和应用状态 | [gnss.c](../firmware/src/devices/gnss.c), [l76k.overlay](../firmware/conf/l76k.overlay) |
+| Web GATT and location forwarding / 网页 GATT 与定位转发 | [ble_app.c](../firmware/src/communication/ble_app.c), [protocol.c](../firmware/src/communication/protocol.c) |
 | D0 marker and GPS wake-up / D0 调试标记和 GPS 唤醒 | [lsm6dso.overlay](../firmware/conf/lsm6dso.overlay), [l76k-position.overlay](../firmware/conf/l76k-position.overlay) |
-| Fleet Wi-Fi and signed OTA / 遥测和签名更新 | [fleet.c](../firmware/src/system/fleet.c), [health.c](../firmware/src/system/health.c) |
+| Fleet Wi-Fi and signed OTA / 遥测和签名更新 | [fleet_ota.c](../firmware/src/system/fleet_ota.c), [health.c](../firmware/src/system/health.c) |
 
 See [next steps in the project README](../README.md#next-steps--后续工作) for multi-tag testing, the Web UI's no-fix and no-reply states, and update regression. / 后续任务见项目 README。

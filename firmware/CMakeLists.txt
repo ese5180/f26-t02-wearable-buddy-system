@@ -4,25 +4,25 @@ project(buddyguard)
 
 target_sources(app PRIVATE
   src/main.c
-  src/communication/link.c
-  src/communication/presence.c
+  src/communication/lora_link.c
+  src/communication/ble_presence.c
   src/communication/protocol.c
-  src/drivers/haptics.c
-  src/drivers/lsm6dso_fifo.c
-  src/drivers/wio_sx1262.c
-  src/sensors/gnss.c
-  src/sensors/imu.c
-  src/sensors/motion.c
+  src/devices/haptics.c
+  src/devices/imu_lsm6dso_fifo.c
+  src/communication/lora_sx1262.c
+  src/devices/gnss.c
+  src/devices/imu.c
+  src/devices/imu_detection.c
   src/system/console.c
   src/system/health.c
   src/system/input.c
 )
 if(CONFIG_BUDDYGUARD_APP_BLE)
-  target_sources(app PRIVATE src/communication/app_ble.c)
+  target_sources(app PRIVATE src/communication/ble_app.c)
 endif()
 if(CONFIG_BUDDYGUARD_FLEET)
   zephyr_include_directories(config)
-  target_sources(app PRIVATE src/system/fleet.c)
+  target_sources(app PRIVATE src/system/fleet_ota.c)
 endif()
 
 target_include_directories(app PRIVATE include)

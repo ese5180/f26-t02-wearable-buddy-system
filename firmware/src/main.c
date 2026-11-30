@@ -4,14 +4,14 @@
 #include <zephyr/dfu/mcuboot.h>
 #include <zephyr/kernel.h>
 #include <zephyr/logging/log.h>
-#include "app_ble.h"
+#include "ble_app.h"
 #include "health.h"
 #include "fleet.h"
 #include "gnss.h"
 #include "haptics.h"
 #include "imu.h"
-#include "presence.h"
-#include "radio_link.h"
+#include "ble_presence.h"
+#include "lora_link.h"
 LOG_MODULE_REGISTER(buddyguard, LOG_LEVEL_INF);
 
 int main(void)

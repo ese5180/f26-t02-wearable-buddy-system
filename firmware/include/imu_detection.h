@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0 */
-#ifndef BUDDYGUARD_MOTION_H
-#define BUDDYGUARD_MOTION_H
+#ifndef BUDDYGUARD_IMU_DETECTION_H
+#define BUDDYGUARD_IMU_DETECTION_H
 #include <stdbool.h>
 #include <stdint.h>
 

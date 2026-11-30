@@ -5,10 +5,10 @@
 #include <zephyr/logging/log.h>
 #include "input.h"
 #include "haptics.h"
-#include "radio_link.h"
+#include "lora_link.h"
 #include <zephyr/input/input.h>
 #include <zephyr/sys/util.h>
-#include "presence.h"
+#include "ble_presence.h"
 #include "protocol.h"
 
 LOG_MODULE_REGISTER(bg_fall_alert, LOG_LEVEL_INF);

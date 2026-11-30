@@ -1,6 +1,6 @@
 # SparkFun LSM6DSO 接入
 
-首次实板验证使用标签 1.1.17 和辅导员 1.1.18。1.5.x 仍可选用同一 IMU 配置，已测版本见[实测记录](../VALIDATION.md)。
+首次实板验证使用标签 1.1.17 和辅导员 1.1.18。当前固件使用 FIFO 采样，已测版本见[实测记录](../VALIDATION.md)。
 
 [English](../en/IMU_LSM6DSO.md) · [完整操作文档](GETTING_STARTED.md) · [固件解释](FIRMWARE.md)
 
@@ -51,17 +51,17 @@ Qwiic 接口可用转杜邦线连接；通孔需要可靠焊接。其他引脚�
 
 ## 采样与状态
 
-`src/sensors/imu.c` 的独立低优先级线程负责所有 IMU I2C 操作；主循环、shell 和 LoRa 只读取 mutex 保护的快照，不在持锁期间做 I2C。
+`src/devices/imu.c` 的独立低优先级线程负责所有 IMU I2C 操作；主循环、shell 和 LoRa 只读取 mutex 保护的快照，不在持锁期间做 I2C。
 
-- 传感器 ODR 为 52 Hz，软件每 40 ms 轮询一次（约 25 Hz，实际受调度和 I2C 时间影响）。
-- 加速度量程 ±4g，陀螺仪 ±250°/s，使用轮询、不需要中断引脚。
-- 读取前检查状态寄存器 `0x1E` 的加速度／陀螺仪新数据位；没有新数据时不刷新时间戳。
+- 加速度计和陀螺仪以 104 Hz 写入 FIFO。线程通常每 40 ms 批量读取，并使用传感器时间戳。
+- 加速度量程 ±8 g，陀螺仪 ±1000°/s，经 I²C 轮询，无需中断线。
+- FIFO 数据流异常或停滞时先重置，再恢复判定。
 - 前 1 秒有效连续采样为 UNKNOWN。超过 1 秒的采样间断需要重新预热。
 - 相邻样本加速度三轴变化绝对值之和 >150 mg，或任一轴角速度绝对值 >300 mrad/s，判为检测到活动。
 - 活动后保持 MOVING 2 秒；连续没有明显活动后变为 STILL。这些是实验阈值，不是经儿童佩戴数据验证的模型。
 - 读取错误立即 UNKNOWN；快照超过 1000 ms 未刷新也 UNKNOWN。缺少传感器不会阻塞无线服务或要求镜像回滚。
 
-纯 C 状态逻辑在 `src/sensors/motion.c`，测试覆盖重力、预热、活动保持、过期和时钟回绕。
+[`imu_detection.c`](../../firmware/src/devices/imu_detection.c) 里，`bg_motion_update()` 判断普通运动，`bg_fall_update()` 判断疑似摔倒。状态机和回放命令见 [FIFO 与摔倒判定](../FALL_DETECTION.md)。
 
 ## LoRa 演示
 

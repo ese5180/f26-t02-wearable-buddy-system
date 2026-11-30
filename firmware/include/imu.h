@@ -3,7 +3,7 @@
 #define BUDDYGUARD_IMU_H
 #include <stdbool.h>
 #include <stdint.h>
-#include "motion.h"
+#include "imu_detection.h"
 
 struct bg_imu_snapshot {
 	bool enabled, available;

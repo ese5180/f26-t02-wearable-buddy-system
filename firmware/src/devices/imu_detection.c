@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* Classify ordinary motion and possible falls from timestamped IMU samples. */
 #include <string.h>
-#include "motion.h"
+#include "imu_detection.h"
 
 void bg_motion_reset(struct bg_motion_filter *filter)
 {

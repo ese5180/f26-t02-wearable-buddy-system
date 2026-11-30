@@ -1,6 +1,6 @@
 # SparkFun LSM6DSO integration
 
-Initial hardware validation used tag 1.1.17 and counselor 1.1.18. The same optional IMU profile is available in 1.5.x. See [bench validation](../VALIDATION.md) for the tested combinations.
+Initial hardware validation used tag 1.1.17 and counselor 1.1.18. The current firmware uses the FIFO-based IMU profile. See [bench validation](../VALIDATION.md) for the tested combinations.
 
 [中文](../zh/IMU_LSM6DSO.md) · [Full setup guide](GETTING_STARTED.md) · [Firmware explanation](FIRMWARE.md)
 
@@ -47,17 +47,17 @@ Units: 1000 `accel_mg` is approximately 1g; 1000 `gyro_mrad_s` is 1 rad/s. Gravi
 
 ## Sampling and classification
 
-A dedicated lower-priority thread in `src/sensors/imu.c` owns IMU I2C. Main, shell and LoRa read a mutex-protected snapshot; I2C operations never occur while holding that mutex.
+A dedicated lower-priority thread in `src/devices/imu.c` owns IMU I2C. Main, shell and LoRa read a mutex-protected snapshot; I2C operations never occur while holding that mutex.
 
-- ODR52 Hz, software polling every 40 ms (approximately 25 Hz, with scheduling/I2C overhead).
-- Accel range +/-4g, gyro +/-250 degrees/s, polling without interrupt wires.
-- Status register `0x1E` must indicate new accel and gyro data before fetching; absence of fresh data does not refresh the timestamp.
+- Accelerometer and gyro samples go into the FIFO at 104 Hz. The worker normally drains the FIFO every 40 ms using sensor timestamps.
+- The accelerometer range is ±8 g and the gyro range is ±1000°/s. The worker polls over I²C without an interrupt wire.
+- An invalid or stalled FIFO stream is reset before classification resumes.
 - One second of continuous valid samples warms up from UNKNOWN. A gap over one second restarts warm-up.
 - Activity means the sum of absolute axis-to-axis acceleration changes exceeds 150 mg, or an absolute gyro axis exceeds 300 mrad/s.
 - MOVING holds for two seconds after activity, then becomes STILL. These laboratory thresholds are not a model validated on children.
 - Read failure immediately produces UNKNOWN; data older than 1000 ms also produces UNKNOWN. A missing IMU does not block wireless service or demand image rollback.
 
-Pure C logic lives in `src/sensors/motion.c`. Native tests cover gravity, warm-up, activity hold, stale sampling and uint32 clock wrap.
+[`imu_detection.c`](../../firmware/src/devices/imu_detection.c) contains `bg_motion_update()` for ordinary movement and `bg_fall_update()` for possible falls. See the [FIFO and fall guide](../FALL_DETECTION.md) for the state machine and replay commands.
 
 ## LoRa demonstration
 

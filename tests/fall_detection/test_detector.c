@@ -2,8 +2,8 @@
 #include <assert.h>
 #include <errno.h>
 #include <stdio.h>
-#include "motion.h"
-#include "lsm6dso_fifo.h"
+#include "imu_detection.h"
+#include "imu_lsm6dso_fifo.h"
 
 static struct bg_fall_detector d;
 static uint64_t t;

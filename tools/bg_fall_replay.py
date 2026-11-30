@@ -28,7 +28,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix='bg-fall-replay-') as tmp:
         binary = Path(tmp) / 'replay'
         subprocess.run([args.cc, '-std=c11', '-Wall', '-Wextra', '-Werror', '-I', str(ROOT / 'firmware/include'),
-                        str(ROOT / 'firmware/src/sensors/motion.c'),
+                        str(ROOT / 'firmware/src/devices/imu_detection.c'),
                         str(ROOT / 'tests/fall_detection/replay.c'), '-o', str(binary)], check=True)
         command = [str(binary)] + ([values[k] for k in FIELDS] if config else [])
         if config and 'require_cue' in values:  # 1.6.24+: test-profile dumps

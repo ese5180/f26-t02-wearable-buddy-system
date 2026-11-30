@@ -17,15 +17,14 @@ Module comments summarize responsibility; interface comments state units and cal
 | Source / public interface | Responsibility |
 |---|---|
 | `src/main.c` | Startup order and the two-second service loop |
-| `src/communication/presence.c` / `include/presence.h` | BLE advertising, connection lifecycle, maintenance window, and the counselor roster |
-| `src/communication/link.c` / `include/radio_link.h` | LoRa event queue, worker, sequences, retries/ACK, role-specific QUERY/REPLY |
+| `src/communication/ble_presence.c` / `include/ble_presence.h` | BLE advertising, connection lifecycle, maintenance window, and the counselor roster |
+| `src/communication/lora_link.c` / `include/lora_link.h` | LoRa event queue, worker, sequences, retries/ACK, role-specific QUERY/REPLY |
 | `src/communication/protocol.c` / `include/protocol.h` | Hardware-independent packet encoding, deadline/retry logic and recent-frame deduplication |
-| `src/drivers/wio_sx1262.c` / `include/radio_driver.h` | Deferred device initialization, PHY settings, SPI readback and serialized RX/TX |
-| `src/sensors/imu.c` / `include/imu.h` | Optional LSM6DSO worker, address detection, six-axis snapshot and freshness |
-| `src/sensors/motion.c` / `include/motion.h` | Pure C UNKNOWN/STILL/MOVING classifier |
+| `src/communication/lora_sx1262.c` / `include/lora_driver.h` | Deferred device initialization, PHY settings, SPI readback and serialized RX/TX |
+| `src/devices/imu.c` / `include/imu.h` | Optional LSM6DSO worker, address detection, six-axis snapshot and freshness |
+| `src/devices/imu_detection.c` / `include/imu_detection.h` | Pure C motion and possible-fall classifiers |
 | `src/system/health.c` / `include/health.h` | Watchdog, flash-slot readiness and delayed MCUboot confirmation |
-| `src/system/fleet.c` / `include/fleet.h` | Memfault device identity, USB activity and product metrics |
-| `src/system/fleet.c` / `include/fleet.h` | Wi-Fi provisioning, HTTPS uploads and cloud OTA worker |
+| `src/system/fleet_ota.c` / `include/fleet.h` | Device identity, USB docking, product metrics and HTTPS OTA |
 | `src/system/console.c` | USB shell adapter calling service APIs |
 
 `firmware/CMakeLists.txt` lists application modules explicitly. `prj.conf` enables Zephyr services; `Kconfig` defines product/demo parameters; `app.overlay` defines the Wio B2B hardware. `sysbuild.conf` and `sysbuild/mcuboot.conf` configure the signed boot chain. `conf/` contains optional IMU, UART recovery, Fleet and Wi-Fi configuration. `scripts/build.py` generates role/ID/fault settings per build; there are no second, hand-edited role profiles to synchronize.

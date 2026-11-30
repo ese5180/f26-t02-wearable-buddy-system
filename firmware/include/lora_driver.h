@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0 */
-#ifndef BUDDYGUARD_RADIO_DRIVER_H
-#define BUDDYGUARD_RADIO_DRIVER_H
+#ifndef BUDDYGUARD_LORA_DRIVER_H
+#define BUDDYGUARD_LORA_DRIVER_H
 #include <stdint.h>
 #include <zephyr/kernel.h>
 /* Init only after arming WDT. Send/receive are serialized by the radio worker. */

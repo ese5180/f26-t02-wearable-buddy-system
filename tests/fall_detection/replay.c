@@ -3,7 +3,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <limits.h>
-#include "motion.h"
+#include "imu_detection.h"
 int main(int argc, char **argv)
 {
     struct bg_fall_config c=bg_fall_default_config();

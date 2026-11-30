@@ -11,7 +11,7 @@
 #include <zephyr/logging/log_ctrl.h>
 #include <zephyr/sys/atomic.h>
 #include <zephyr/sys/reboot.h>
-#include "radio_link.h"
+#include "lora_link.h"
 #if defined(CONFIG_BUDDYGUARD_FLEET)
 #include "memfault/core/reboot_tracking.h"
 #endif

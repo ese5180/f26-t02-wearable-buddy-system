@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0 */
-#ifndef BUDDYGUARD_APP_BLE_H
-#define BUDDYGUARD_APP_BLE_H
+#ifndef BUDDYGUARD_BLE_APP_H
+#define BUDDYGUARD_BLE_APP_H
 
 #include <stdint.h>
 #include <zephyr/bluetooth/uuid.h>

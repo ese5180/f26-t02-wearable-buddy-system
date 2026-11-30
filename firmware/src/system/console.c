@@ -9,10 +9,10 @@
 #include <zephyr/dfu/mcuboot.h>
 #include <zephyr/shell/shell.h>
 #include <zephyr/sys/reboot.h>
-#include "presence.h"
+#include "ble_presence.h"
 #include "input.h"
 #include "haptics.h"
-#include "radio_link.h"
+#include "lora_link.h"
 #include "imu.h"
 #include "health.h"
 #include "gnss.h"
