@@ -1,12 +1,16 @@
 # BuddyGuard Web client · 网页端
 
-`index.html` is the counselor's computer view. It connects to `BG-C01` over Web Bluetooth, shows each tag's state and last GPS fix on a map, raises a full-screen alarm for SOS and Possible Fall, and sends roll call, gather and alert-handling commands. The wire format is in [WEB_ROLL_CALL.md](../docs/WEB_ROLL_CALL.md). / 电脑端网页：通过 Web Bluetooth 连接 C01，显示标签状态和定位，SOS 与疑似摔倒全屏报警，并发送点名、集合和告警处理命令。
+`index.html` is the counselor's view, on a computer or an Android phone. It connects to `BG-C01` over Web Bluetooth, shows each tag's state and last GPS fix on a map, raises a full-screen alarm for SOS and Possible Fall, and sends roll call, gather and alert-handling commands. The wire format is in [WEB_ROLL_CALL.md](../docs/WEB_ROLL_CALL.md). / 电脑端网页：通过 Web Bluetooth 连接 C01，显示标签状态和定位，SOS 与疑似摔倒全屏报警，并发送点名、集合和告警处理命令。
 
-Version: `web 1.4 · 2026-11-29` (shown next to the page title). Tested against C01 `1.6.20` and T01 `1.6.18`.
+Version: `web 1.5 · 2026-11-29` (shown next to the page title). Tested against C01 `1.6.22` and T02 `1.6.22`.
 
 ## Run
 
-Web Bluetooth needs Chrome or Edge on a secure origin, and `http://127.0.0.1` counts as one. Opening the file directly (`file://`) or using Safari does not work.
+Web Bluetooth and the phone's location need Chrome on a secure origin: `https://…` or `http://localhost`. Opening the file directly (`file://`) or using Safari / iPhone does not work.
+
+**Phone (Android Chrome, e.g. Pixel).** Open `https://yunzhedeng.github.io/buddyguard-web/` (GitHub Pages copy of the five files in this folder; the course organization does not let students turn on Pages for this repository). Chrome's menu → **Add to Home screen** opens it full screen.
+
+**Computer.**
 
 ```sh
 cd web
@@ -14,11 +18,22 @@ python3 -m http.server 8001 --bind 127.0.0.1
 # open http://127.0.0.1:8001/ in Chrome
 ```
 
-1. Click **连接 C01**, pick `BG-C01`, accept the macOS pairing prompt.
+1. Click **连接 C01**, pick `BG-C01`, accept the pairing prompt.
 2. Wait for **已连接**. The page logs each step: ① GATT connect → ② services → ③ characteristics → ④ encrypted Event subscription → ⑤ SYNC → ⑥ SYNC_DONE.
 3. Roll call and gather unlock only after SYNC_DONE.
 
 C01 accepts one central at a time. Close other tabs, phones or nRF Connect sessions first.
+
+### Offline (no Internet at camp)
+
+Tag positions travel tag → LoRa → C01 → Bluetooth, so the field link never needs the Internet. `sw.js` (a service worker) keeps the page, Leaflet and every map tile already viewed on the device:
+
+1. With Internet, open the page once and pan/zoom over the area you will use. The map note shows `已存 N 张底图`.
+2. In the field (airplane mode with Bluetooth and location on is fine) the page, the cached map, C01 and the tags keep working. Tiles never viewed stay grey; with no Leaflet at all the page falls back to a plain canvas with relative positions.
+
+### Counselor position
+
+**📍 我的位置** uses the phone's own GPS (Geolocation API), so C01 needs no GPS module. A phone GPS works without data; the first fix outdoors can take about a minute. The map shows the counselor as a green dot with an accuracy circle, each tag row shows `离你 120 m · 在你的东北方向`, and alarms add the same line plus a dashed line from the counselor to the tag. A laptop has no GPS and cannot locate itself offline.
 
 ## What it does
 
@@ -34,6 +49,9 @@ C01 accepts one central at a time. Close other tabs, phones or nRF Connect sessi
 | Roll call | `01 03 00 00` + new request ID. Each tag row shows replied / no reply / waiting. |
 | Gather | `01 02 <tag> 00` + new request ID. Shows queued, started, no ACK or rejected. |
 | Base OTA mode | `01 06 00 00` + request ID + minutes. C01 and every enrolled tag open Wi-Fi for 10/30/60 minutes to upload diagnostics and take Memfault OTA, then return to BLE + LoRa. The page shows each board's result (kind 10) and then disconnects on purpose, because C01 skips HTTPS while a BLE client is connected. See [WEB_ROLL_CALL.md](../docs/WEB_ROLL_CALL.md#base-ota-mode-1622). |
+| Counselor position | **📍 我的位置** watches the phone's GPS; distance and direction to each tag and to an alarm. Starts by itself once location permission is granted. |
+| Phone | Below 700 px wide the secondary buttons fold under **⋯ 更多**, the map takes 56% of the screen, and the screen stays on while connected (Wake Lock). |
+| Offline | Service worker `sw.js`: page and Leaflet network-first with cache fallback; map tiles cache-first (up to 4000). |
 | Testing | **演示数据** replays example frames. **模拟收到摔倒信号** or the **F** key injects a local fall + position without touching C01. |
 
 ## Pairing recovery

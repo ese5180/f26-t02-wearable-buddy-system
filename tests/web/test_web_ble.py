@@ -1,19 +1,9 @@
-"""Browser tests for web/index.html with a mocked C01 (navigator.bluetooth).
-
-The mock follows firmware/src/ble/app_ble.c: 16-byte Control frames are
-validated (version, op range, request != 0, tag byte only for GATHER,
-subscribe before writes, SYNC before other ops, alert boot ID for op 4/5),
-and Event frames use the 20-byte layout from docs/WEB_ROLL_CALL.md.
-
-Run:  pip install playwright && python -m playwright install chromium
-      python3 tests/web/test_web_ble.py
-"""
-import asyncio
-from pathlib import Path
-import sys
+import asyncio, sys
 from playwright.async_api import async_playwright
 
-PAGE = (Path(__file__).resolve().parents[2] / "web" / "index.html").as_uri()
+from pathlib import Path
+WEB_DIR = Path(__file__).resolve().parents[2] / "web"
+PAGE = (WEB_DIR / "index.html").as_uri()
 
 # Fake C01 behind navigator.bluetooth: answers SYNC and GATHER like README §5–§6, then streams TAG_POSITION.
 MOCK = r"""
@@ -120,6 +110,7 @@ window.L = (() => {
     marker: (ll) => { calls.push("marker " + ll.join(",")); return chain("marker"); },
     divIcon: (o) => ({ o }),
     polyline: () => chain("polyline"),
+    circle: () => chain("circle"),
   };
 })();
 """
@@ -137,7 +128,7 @@ async def run(stub_leaflet):
             else:
                 await r.abort()
         await pg.route("https://unpkg.com/**", route)
-        await pg.route("https://*.tile.openstreetmap.org/**", lambda r: r.abort())
+        await pg.route("**/*tile.openstreetmap.org/**", lambda r: r.abort())
         await pg.goto(PAGE)
         assert await pg.inner_text("#noFix") == "暂无定位"
         await pg.click("#btnConnect")
@@ -322,7 +313,6 @@ async def run(stub_leaflet):
             assert any(c.startswith("marker 39.954812") for c in calls), calls[:20]
         else:
             assert await pg.is_visible("#fallback")
-        await pg.screenshot(path=f"/home/claude/web-ble-test/shot_{'stub' if stub_leaflet else 'fallback'}.png", full_page=True)
 
         # Demo mode on a fresh page
         pg2 = await b.new_page(viewport={"width": 1280, "height": 900})
@@ -349,7 +339,6 @@ async def run(stub_leaflet):
         await pg2.wait_for_timeout(2500)   # demo: T02 SOS at ~2 s, T01 fall at 7 s
         assert "T01 摔倒了" in await pg2.inner_text("#alarmTitle")
         assert "还有 1 条报警" in await pg2.inner_text("#alarmMore")
-        await pg2.screenshot(path="/home/claude/web-ble-test/shot_alarm.png")
         t2 = await pg2.inner_text("#tags")
         assert "39.95" in t2 and "心跳失联" in t2, t2
         await b.close()
@@ -376,7 +365,7 @@ async def run_session():
         await pg.add_init_script(MOCK)
         await pg.route("https://unpkg.com/**", lambda r: r.abort())
         await pg.goto(PAGE)
-        assert "web 1.4" in await pg.inner_text("#webVer")
+        assert "web 1.5" in await pg.inner_text("#webVer")
         await pg.click("#btnConnect"); await pg.wait_for_timeout(2300)
         assert await pg.evaluate("synced") is True
         assert await pg.is_enabled("#btnRollCall"), "roll call enabled after SYNC_DONE"
@@ -479,6 +468,119 @@ async def run_wifi():
         await b.close()
     print("ok wifi window: op 6, kind 10, intended disconnect")
 
+
+import threading, http.server, functools, socketserver
+def serve(port=8799):
+    h = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(WEB_DIR))
+    class Q(http.server.SimpleHTTPRequestHandler):
+        def log_message(self, *a): pass
+    socketserver.ThreadingTCPServer.allow_reuse_address = True
+    httpd = socketserver.ThreadingTCPServer(("127.0.0.1", port), functools.partial(Q, directory=str(WEB_DIR)))
+    httpd.daemon_threads = True
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    return httpd
+URL = "http://localhost:8799/"
+ME = {"latitude": 39.9520, "longitude": -75.1910, "accuracy": 8}
+
+async def run_geo_mobile(stub_leaflet):
+    errors = []
+    async with async_playwright() as p:
+        b = await p.chromium.launch()
+        ctx = await b.new_context(viewport={"width": 412, "height": 915}, device_scale_factor=2, is_mobile=True,
+                                  has_touch=True, geolocation=ME, permissions=["geolocation"], service_workers="block")
+        pg = await ctx.new_page()
+        pg.on("pageerror", lambda e: errors.append(str(e)))
+        await pg.add_init_script(MOCK)
+        async def route(r):
+            if stub_leaflet and r.request.url.endswith("leaflet.js"):
+                await r.fulfill(body=LEAFLET_STUB, content_type="application/javascript")
+            else:
+                await r.abort()
+        await pg.route("https://unpkg.com/**", route)
+        await pg.route("**/*tile.openstreetmap.org/**", lambda r: r.abort())
+        await pg.goto(URL)
+        assert await pg.title() == "BuddyGuard · 老师端"
+        assert not await pg.is_visible("#btnDemo"), "secondary buttons folded on phones"
+        await pg.click("#moreBtn"); assert await pg.is_visible("#btnDemo"); await pg.click("#moreBtn")
+        await pg.wait_for_timeout(800)
+        assert await pg.is_visible("#meBox"), "permission already granted: my location starts by itself"
+        await pg.click("#btnMe"); await pg.wait_for_timeout(200)
+        assert not await pg.is_visible("#meBox")
+        await pg.click("#btnMe"); await pg.wait_for_timeout(800)
+        mt = await pg.inner_text("#meText")
+        assert "我的位置 ±8 m" in mt, mt
+        assert "开" in await pg.inner_text("#btnMe")
+        assert await pg.evaluate("localStorage.getItem('bg.me')") == "1"
+        await pg.click("#btnConnect"); await pg.wait_for_timeout(2200)
+        assert await pg.inner_text("#statusText") == "已连接"
+        await pg.click("#btnRollCall"); await pg.wait_for_timeout(900)
+        tags = await pg.inner_text("#tags")
+        import re as _re
+        assert _re.search(r"离你 34\d m · 在你的北方向", tags), tags
+        # Fall alarm card shows distance + direction from the counselor
+        await pg.click("#moreBtn"); await pg.click("#btnSimFall"); await pg.wait_for_timeout(1900)
+        loc = await pg.inner_text("#alarmLoc")
+        assert "🧭 离你" in loc and "方向" in loc, loc
+        assert not await pg.is_visible("#btnDemo"), "more menu closes after a button in it is used"
+        await pg.click("#alarmMap"); await pg.wait_for_timeout(400)
+        if stub_leaflet:
+            calls = await pg.evaluate("window.__lcalls")
+            assert any(c.startswith("marker 39.952,-75.191") for c in calls), [c for c in calls if c.startswith("marker")]
+            assert "map.fitBounds" in calls, "alarm view fits counselor + tag"
+        sw = await pg.evaluate("[document.documentElement.scrollWidth, innerWidth]")
+        assert sw[0] <= sw[1], f"horizontal overflow on phone: {sw}"
+        # Turning it off forgets the position
+        await pg.click("#alarmBarAck") if await pg.is_visible("#alarmBarAck") else None
+        await pg.click("#btnMe"); await pg.wait_for_timeout(200)
+        assert not await pg.is_visible("#meBox") and await pg.evaluate("localStorage.getItem('bg.me')") == "0"
+        assert "离你" not in await pg.inner_text("#tags")
+        assert not errors, errors
+        await b.close()
+    print("ok geo + phone layout", "stub" if stub_leaflet else "fallback")
+
+async def run_geo_denied():
+    async with async_playwright() as p:
+        b = await p.chromium.launch()
+        ctx = await b.new_context(viewport={"width": 412, "height": 915}, is_mobile=True, service_workers="block")
+        pg = await ctx.new_page()
+        await pg.add_init_script(MOCK)
+        await pg.add_init_script("navigator.geolocation.watchPosition = (ok, fail) => { setTimeout(() => fail({code: 1, message: 'User denied Geolocation'}), 50); return 7; }; navigator.geolocation.clearWatch = () => {};")
+        await pg.route("https://unpkg.com/**", lambda r: r.abort())
+        await pg.goto(URL)
+        await pg.click("#btnMe"); await pg.wait_for_timeout(300)
+        assert "没有位置权限" in await pg.inner_text("#meText")
+        assert "开" not in await pg.inner_text("#btnMe")
+        await b.close()
+    print("ok geo denied message")
+
+async def run_offline():
+    async with async_playwright() as p:
+        b = await p.chromium.launch()
+        ctx = await b.new_context(viewport={"width": 412, "height": 915}, is_mobile=True)
+        pg = await ctx.new_page()
+        await pg.add_init_script(MOCK)
+        await pg.goto(URL)
+        await pg.evaluate("navigator.serviceWorker.ready.then(() => true)")
+        await pg.wait_for_timeout(800)
+        await pg.reload(); await pg.wait_for_timeout(500)
+        assert await pg.evaluate("!!navigator.serviceWorker.controller"), "page controlled by the service worker"
+        keys = await pg.evaluate("caches.open('bg-shell-web-1.5').then(c => c.keys()).then(k => k.map(r => new URL(r.url).pathname))")
+        assert "/" in keys and "/manifest.webmanifest" in keys, keys
+        await ctx.set_offline(True)
+        await pg.reload(); await pg.wait_for_timeout(800)
+        assert await pg.title() == "BuddyGuard · 老师端"
+        assert await pg.is_visible("#btnConnect")
+        assert "离线" in await pg.inner_text("#mapNote")
+        await pg.goto(URL + "index.html")
+        assert await pg.title() == "BuddyGuard · 老师端"
+        await b.close()
+    print("ok offline reload from service worker")
+
+srv = serve()
+asyncio.run(run_geo_mobile(True))
+asyncio.run(run_geo_mobile(False))
+asyncio.run(run_geo_denied())
+asyncio.run(run_offline())
 asyncio.run(run_wifi())
 asyncio.run(run_session())
 asyncio.run(run_fail())

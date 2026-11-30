@@ -3,8 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>BuddyGuard · 电脑蓝牙接收 C01</title>
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<title>BuddyGuard · 老师端</title>
+<meta name="theme-color" content="#2f6fed">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
 <style>
   :root {
     --bg: #f5f6f8; --card: #fff; --ink: #1d2330; --sub: #6b7385; --line: #e3e6ec;
@@ -35,7 +38,7 @@
   #alarmIcon { font-size: 60px; line-height: 1; }
   #alarmTitle { font-size: 40px; font-weight: 800; color: var(--red); margin: 8px 0 6px; }
   #alarmSub { font-size: 16px; }
-  #alarmLoc { margin: 16px 0; padding: 12px 14px; border-radius: 12px; background: #fff1f0; font-size: 16px; }
+  #alarmLoc { white-space: pre-line; margin: 16px 0; padding: 12px 14px; border-radius: 12px; background: #fff1f0; font-size: 16px; }
   #alarm .btns { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
   #alarm .btns > * { font-size: 15px; padding: 10px 16px; }
   #alarmGmaps { border: 1px solid var(--line); border-radius: 8px; color: var(--ink); text-decoration: none; }
@@ -101,19 +104,54 @@
   .full { grid-column: 1 / -1; }
   .pin { width: 30px; height: 30px; border-radius: 50%; color: #fff; font-weight: 700; display: grid; place-items: center;
          border: 3px solid #fff; box-shadow: 0 0 0 3px var(--ring, var(--green)), 0 1px 4px rgba(0,0,0,.35); font-size: 12px; }
+  /* Counselor position (this phone's own GPS) */
+  #btnMe.on { color: var(--green); border-color: #b9e3c9; font-weight: 600; }
+  .mePin { width: 22px; height: 22px; border-radius: 50%; background: #0b7a4b; border: 3px solid #fff;
+           box-shadow: 0 0 0 2px #0b7a4b, 0 1px 4px rgba(0,0,0,.35); }
+  .mePin.stale { background: #8a91a0; box-shadow: 0 0 0 2px #8a91a0, 0 1px 4px rgba(0,0,0,.35); }
+  #meBox { position: absolute; right: 10px; top: 10px; z-index: 500; display: none; align-items: center; gap: 6px;
+           background: rgba(255,255,255,.95); border: 1px solid var(--line); border-radius: 10px; padding: 6px 8px;
+           font-size: 12px; max-width: calc(100% - 70px); }
+  #meBox .dot { width: 10px; height: 10px; border-radius: 50%; background: #0b7a4b; flex: none; }
+  .tag .me { color: #0b7a4b; font-weight: 600; }
+  #moreBtn { display: none; }
+  .more { display: contents; }
+  @media (max-width: 700px) {
+    header { padding: 10px 12px; gap: 8px; }
+    header h1 { font-size: 15px; margin-right: 0; }
+    #webVer { font-size: 11px; margin-left: 0; }
+    #status { flex-basis: 100%; order: 10; margin-left: 0; }
+    #moreBtn { display: inline-block; }
+    .more { display: none; flex-basis: 100%; flex-wrap: wrap; gap: 8px; }
+    header.showMore .more { display: flex; }
+    header button { padding: 8px 10px; }
+    main { padding: 10px; gap: 10px; }
+    #mapWrap { height: 56vh; min-height: 300px; }
+    #alarmTitle { font-size: 32px; }
+    #alarmBar { flex-wrap: wrap; gap: 8px; padding: 10px 12px; font-size: 14px; }
+    #alarmBarText { flex-basis: 100%; }
+    #alarmBar button { white-space: nowrap; }
+    #alarmBarOpen { margin-left: auto; }
+    body.alarmOn { padding-bottom: 130px; }
+    #alarm .card { padding: 22px 16px 18px; }
+  }
 </style>
 </head>
 <body>
-<header>
-  <h1>BuddyGuard · 电脑蓝牙接收</h1><span id="webVer"></span>
+<header id="hdr">
+  <h1>BuddyGuard · 老师端</h1><span id="webVer"></span>
   <button id="btnConnect" class="primary">连接 C01</button>
   <button id="btnReconnect" title="不弹选择框，直接连之前选过的 C01" disabled>连接上次的 C01</button>
+  <button id="btnDisconnect" disabled>断开</button>
+  <button id="btnMe" title="用这台手机自己的 GPS 显示老师的位置（不需要网络）">📍 我的位置</button>
+  <button id="moreBtn" aria-expanded="false">⋯ 更多</button>
+  <div class="more">
   <button id="btnAll" title="C01 的广播里没有服务 UUID 时用这个">显示所有蓝牙设备</button>
   <button id="btnSync" disabled>重新同步</button>
-  <button id="btnDisconnect" disabled>断开</button>
   <button id="btnDemo" title="不连蓝牙，用 README 测试帧看效果">演示数据</button>
   <button id="btnSimFall" class="danger" title="不用去室外：模拟 C01 发来「定位 + 摔倒」两帧，走和真实信号一样的处理（快捷键 F）">模拟收到摔倒信号（F）</button>
   <button id="btnNotify">🔔 开启系统通知</button>
+  </div>
   <div id="status"><span id="dot"></span><span id="statusText">未连接</span></div>
 </header>
 <div id="warn"></div>
@@ -139,12 +177,13 @@
 
 <main>
   <section class="card">
-    <h2>地图（GPS 定位）</h2>
+    <h2>地图（标签 GPS + 我的位置）</h2>
     <div id="mapWrap">
       <div id="map"></div>
       <canvas id="fallback"></canvas>
       <div id="noFix">暂无定位</div>
       <div id="mapNote"></div>
+      <div id="meBox"><span class="dot"></span><span id="meText"></span><button id="btnCenterMe" class="mini">回到我</button></div>
     </div>
   </section>
 
@@ -187,7 +226,7 @@
   </section>
 </main>
 
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
 <script>
 "use strict";
 
@@ -198,7 +237,7 @@ const EVT  = "8ed898b1-50a1-4dad-8779-2bfa73ed78b9";
 // Also listen on Nordic UART, in case the friend's board sends GPS as text there.
 const NUS  = "6e400001-b5a3-f393-e0a9-e50e24dcca9e";
 const OPTIONAL_SERVICES = [SVC, NUS];
-const WEB_VERSION = "web 1.4 · 2026-11-29";   // record this with the firmware versions when testing
+const WEB_VERSION = "web 1.5 · 2026-11-29";   // record this with the firmware versions when testing
 const DISPLAYED = [1, 2, 3];               // first-version UI: T01–T03 (protocol covers 1..8)
 const DEFAULT_CENTER = [39.95215, -75.19060];   // Penn Engineering quad (test area)
 
@@ -914,7 +953,7 @@ function alarmTexts(a) {
   let loc;
   if (t && t.fix) {
     loc = `📍 ${t.fix.lat.toFixed(6)}, ${t.fix.lon.toFixed(6)} · 定位于 ${ago(t.fix.time)}` +
-          (t.fix.sim ? "（模拟坐标）" : "") + note;
+          (t.fix.sim ? "（模拟坐标）" : "") + note + (me ? `\n🧭 ${meDistText(t)}` : "");
   } else {
     loc = (ps === 0 ? "正在获取位置…" : "暂无定位") + (ps === 3 || ps === 4 ? note : (t && t.searching ? " · GPS 搜星中" : ""));
   }
@@ -996,7 +1035,10 @@ function showAlarmOnMap() {
   alarmHidden = true;
   alarmMuted = true;
   stopSiren();   // looking at the map: keep the red bar, stop the noise
-  if (t && t.fix && useLeaflet) map.setView([t.fix.lat, t.fix.lon], 19);
+  if (t && t.fix && useLeaflet) {
+    if (me) map.fitBounds([[me.lat, me.lon], [t.fix.lat, t.fix.lon]], { padding: [60, 60], maxZoom: 19 });
+    else map.setView([t.fix.lat, t.fix.lon], 19);
+  }
   $("map").scrollIntoView({ behavior: "smooth", block: "center" });
   render();
 }
@@ -1180,19 +1222,21 @@ let map = null, markers = new Map(), lines = new Map(), fitted = false;
 const useLeaflet = typeof L !== "undefined";
 if (useLeaflet) {
   map = L.map("map", { zoomControl: true }).setView(DEFAULT_CENTER, 17);
-  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-    maxZoom: 20, maxNativeZoom: 19, attribution: "© OpenStreetMap"
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    maxZoom: 20, maxNativeZoom: 19, crossOrigin: true, attribution: "© OpenStreetMap"
   }).addTo(map);
-  $("mapNote").textContent = "底图 OpenStreetMap（需要网络）";
 } else {
   $("map").style.display = "none";
   $("fallback").style.display = "block";
-  $("mapNote").textContent = "底图没加载（没网），只画相对位置";
+
 }
 function firstFixFit() {
   if (fitted || !useLeaflet) return;
   const pts = [...tags.values()].filter((t) => t.fix).map((t) => [t.fix.lat, t.fix.lon]);
-  if (pts.length) { map.setView(pts[0], 18); fitted = true; }
+  if (!pts.length) return;
+  if (me) map.fitBounds([[me.lat, me.lon], ...pts], { padding: [50, 50], maxZoom: 18 });
+  else map.setView(pts[0], 18);
+  fitted = true;
 }
 function ringColor(t) {
   if (t.alarm) return "#d93025";
@@ -1201,8 +1245,9 @@ function ringColor(t) {
 }
 function drawMap() {
   const withFix = [...tags.values()].filter((t) => t.fix);
-  $("noFix").style.display = withFix.length ? "none" : "block";
+  $("noFix").style.display = withFix.length || me ? "none" : "block";
   if (useLeaflet) {
+    drawMe();
     for (const t of tags.values()) {
       if (!t.fix) continue;
       const stale = Date.now() - t.fix.time > 30000 || !ctrlConnected();
@@ -1227,11 +1272,11 @@ function drawMap() {
     }
     return;
   }
-  // Fallback: plain canvas with relative positions.
+  // Fallback: plain canvas with relative positions (tags + the counselor).
   const cv = $("fallback"), r = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
   cv.width = r.width * dpr; cv.height = r.height * dpr;
   const g = cv.getContext("2d"); g.scale(dpr, dpr); g.clearRect(0, 0, r.width, r.height);
-  const all = withFix.flatMap((t) => t.trail.concat([t.fix]));
+  const all = withFix.flatMap((t) => t.trail.concat([t.fix])).concat(me ? [me] : []);
   if (!all.length) return;
   let minLat = Math.min(...all.map((p) => p.lat)), maxLat = Math.max(...all.map((p) => p.lat));
   let minLon = Math.min(...all.map((p) => p.lon)), maxLon = Math.max(...all.map((p) => p.lon));
@@ -1248,10 +1293,148 @@ function drawMap() {
     g.fillStyle = "#fff"; g.font = "bold 11px sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
     g.fillText(t.key === "TXT" ? "TX" : String(t.id), x, y);
     g.fillStyle = "#1d2330"; g.textAlign = "left"; g.font = "12px sans-serif";
-    g.fillText(`${t.label} ${t.fix.lat.toFixed(6)}, ${t.fix.lon.toFixed(6)}`, x + 16, y);
+    g.fillText(`${t.label} ${t.fix.lat.toFixed(6)}, ${t.fix.lon.toFixed(6)}${me ? " · " + meDistText(t) : ""}`, x + 16, y);
+  }
+  if (me) {
+    const x = sx(me.lon), y = sy(me.lat);
+    g.fillStyle = "#fff"; g.beginPath(); g.arc(x, y, 11, 0, Math.PI * 2); g.fill();
+    g.fillStyle = Date.now() - me.time > 60000 ? "#8a91a0" : "#0b7a4b"; g.beginPath(); g.arc(x, y, 8, 0, Math.PI * 2); g.fill();
+    g.fillStyle = "#0b7a4b"; g.textAlign = "left"; g.textBaseline = "middle"; g.font = "bold 12px sans-serif";
+    g.fillText("我（老师）", x + 14, y);
   }
 }
 function ctrlConnected() { return !!(device && device.gatt && device.gatt.connected) || demoMode; }
+
+// ---------- Counselor position: this phone's own GPS (Geolocation API, no network needed) ----------
+// Tags report their fixes over LoRa -> C01 -> Bluetooth. The counselor's own position comes from the phone
+// running this page, so C01 needs no GPS module. A phone GPS works offline (first fix may take ~1 min outdoors).
+let me = null, meState = "off", meWatch = null, meErr = "", meMarker = null, meCircle = null, meLine = null, meCentered = false;
+const DIRS = ["北", "东北", "东", "东南", "南", "西南", "西", "西北"];
+function bearing(lat1, lon1, lat2, lon2) {
+  const y = (lon2 - lon1) * Math.cos(((lat1 + lat2) / 2) * Math.PI / 180), x = lat2 - lat1;
+  return (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
+}
+function fmtDist(m) { return m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toFixed(m < 10000 ? 2 : 1)} km`; }
+function meDistText(t) {
+  if (!me || !t || !t.fix) return "";
+  const d = dist(me.lat, me.lon, t.fix.lat, t.fix.lon);
+  if (d < 5) return "就在你旁边";
+  return `离你 ${fmtDist(d)} · 在你的${DIRS[Math.round(bearing(me.lat, me.lon, t.fix.lat, t.fix.lon) / 45) % 8]}方向`;
+}
+function startMe() {
+  if (meWatch !== null) return;
+  if (!("geolocation" in navigator)) { meState = "unsupported"; render(); return; }
+  if (!window.isSecureContext) { meState = "insecure"; render(); return; }
+  meState = me ? "on" : "asking"; meErr = "";
+  meWatch = navigator.geolocation.watchPosition((p) => {
+    const first = !me;
+    me = { lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy, time: Date.now() };
+    meState = "on"; meErr = "";
+    if (first) addLog({ dir: "info", text: `📍 我的位置：${me.lat.toFixed(6)}, ${me.lon.toFixed(6)} · ±${Math.round(me.acc)} m` });
+    if (!meCentered && useLeaflet) {
+      meCentered = true;
+      const pts = [...tags.values()].filter((t) => t.fix).map((t) => [t.fix.lat, t.fix.lon]);
+      if (pts.length) map.fitBounds([[me.lat, me.lon], ...pts], { padding: [50, 50], maxZoom: 18 });
+      else map.setView([me.lat, me.lon], 18);
+    }
+    render();
+  }, (e) => {
+    meErr = e.message || "";
+    if (e.code === 1) { meState = "denied"; stopMe(false); }
+    else if (!me) meState = "searching";      // timeout / no signal yet: the watch keeps running
+    render();
+  }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 30000 });
+  try { localStorage.setItem("bg.me", "1"); } catch {}
+  render();
+}
+function stopMe(forget = true) {
+  if (meWatch !== null) navigator.geolocation.clearWatch(meWatch);
+  meWatch = null;
+  if (forget) {
+    me = null; meState = "off";
+    try { localStorage.setItem("bg.me", "0"); } catch {}
+  }
+  render();
+}
+function drawMe() {
+  if (!me) {
+    for (const l of [meMarker, meCircle, meLine]) if (l) map.removeLayer(l);
+    meMarker = meCircle = meLine = null;
+    return;
+  }
+  const stale = Date.now() - me.time > 60000;
+  const html = `<div class="mePin${stale ? " stale" : ""}"></div>`;
+  if (!meMarker) {
+    meCircle = L.circle([me.lat, me.lon], { radius: me.acc, color: "#0b7a4b", weight: 1, fillOpacity: .08, interactive: false }).addTo(map);
+    meMarker = L.marker([me.lat, me.lon], { icon: L.divIcon({ html, className: "", iconSize: [22, 22], iconAnchor: [11, 11] }), zIndexOffset: -100 }).addTo(map);
+    meMarker.bindTooltip("我（老师）");
+    meMarker._bgHtml = html;
+  } else {
+    meMarker.setLatLng([me.lat, me.lon]);
+    meCircle.setLatLng([me.lat, me.lon]).setRadius(me.acc);
+    if (meMarker._bgHtml !== html) { meMarker.setIcon(L.divIcon({ html, className: "", iconSize: [22, 22], iconAnchor: [11, 11] })); meMarker._bgHtml = html; }
+  }
+  // Dashed line from the counselor to a tag in alarm (or the selected tag).
+  const t = [...tags.values()].find((x) => x.alarm && x.fix) || (selected && tags.get(selected));
+  if (t && t.fix) {
+    const ll = [[me.lat, me.lon], [t.fix.lat, t.fix.lon]], color = t.alarm ? "#d93025" : "#0b7a4b";
+    if (!meLine) meLine = L.polyline(ll, { color, weight: 3, dashArray: "6 8", interactive: false }).addTo(map);
+    else meLine.setLatLngs(ll).setStyle({ color });
+  } else if (meLine) { map.removeLayer(meLine); meLine = null; }
+}
+function renderMe() {
+  $("btnMe").classList.toggle("on", meWatch !== null);
+  $("btnMe").textContent = meWatch !== null ? "📍 我的位置 · 开" : "📍 我的位置";
+  const box = $("meBox");
+  const text = {
+    asking: "正在定位老师位置…（到室外，第一次可能要 1 分钟）",
+    searching: "还在找 GPS 信号…（到室外、离开高楼）",
+    denied: "没有位置权限：点地址栏左边的图标，允许「位置」后再点「📍 我的位置」",
+    unsupported: "这个浏览器不能定位",
+    insecure: "要用 https 或 localhost 打开网页才能定位",
+  }[meState];
+  if (meState === "off") { box.style.display = "none"; return; }
+  box.style.display = "flex";
+  $("btnCenterMe").style.display = me ? "" : "none";
+  $("meText").textContent = me
+    ? `我的位置 ±${Math.round(me.acc)} m · ${ago(me.time)}${Date.now() - me.time > 60000 ? "（信号弱）" : ""}`
+    : text;
+}
+function centerMe() {
+  if (!me || !useLeaflet) return;
+  const t = [...tags.values()].find((x) => x.alarm && x.fix) || (selected && tags.get(selected));
+  if (t && t.fix) map.fitBounds([[me.lat, me.lon], [t.fix.lat, t.fix.lon]], { padding: [60, 60], maxZoom: 19 });
+  else map.setView([me.lat, me.lon], Math.max(map.getZoom(), 17));
+}
+
+// ---------- Offline: service worker caches the page, Leaflet and every map tile you have looked at ----------
+let tileCount = 0;
+async function updateTileCount() {
+  try {
+    if (!window.caches) return;
+    const c = await caches.open("bg-tiles-v1");
+    tileCount = (await c.keys()).length;
+  } catch {}
+}
+function renderMapNote() {
+  const base = useLeaflet ? "底图 OpenStreetMap" : "底图没加载，只画相对位置";
+  const net = navigator.onLine ? "在线" : "离线";
+  const cached = tileCount ? ` · 已存 ${tileCount} 张底图` : "";
+  $("mapNote").textContent = `${base} · ${net}${cached}`;
+}
+
+// ---------- Keep the phone screen on while connected (Screen Wake Lock) ----------
+let wakeLock = null, wakeBusy = false;
+async function keepAwake(on) {
+  if (wakeBusy) return;
+  wakeBusy = true;
+  try {
+    if (on && !wakeLock && "wakeLock" in navigator && document.visibilityState === "visible") {
+      wakeLock = await navigator.wakeLock.request("screen");
+      wakeLock.addEventListener("release", () => { wakeLock = null; });
+    } else if (!on && wakeLock) { await wakeLock.release(); wakeLock = null; }
+  } catch {} finally { wakeBusy = false; }
+}
 
 // ---------- Render ----------
 function renderWifi() {
@@ -1285,8 +1468,9 @@ function render() {
     const loc = t.fix
       ? `<div>📍 ${t.fix.lat.toFixed(6)}, ${t.fix.lon.toFixed(6)} · ${ago(t.fix.time)}${t.fix.sim ? " · 模拟坐标" : ""}${t.searching ? " · GPS 搜星中" : ""}</div>`
       : `<div>暂无定位${t.searching ? " · GPS 搜星中" : ""}</div>`;
+    const near = me && t.fix ? `<div class="me">🧭 ${meDistText(t)}</div>` : "";
     return `<div class="tag ${selected === t.key ? "sel" : ""}" data-key="${t.key}">
-      <div><div class="name">${t.label}</div><div class="lines">${hb}${loc}${missPos}${rollCallLine(t.key)}</div></div>${badge}${sos}</div>`;
+      <div><div class="name">${t.label}</div><div class="lines">${hb}${loc}${near}${missPos}${rollCallLine(t.key)}</div></div>${badge}${sos}</div>`;
   }).join("");
   document.querySelectorAll(".tag").forEach((el) => el.onclick = () => {
     selected = el.dataset.key;
@@ -1349,6 +1533,9 @@ function render() {
     : `<div class="empty">暂无告警</div>`;
 
   renderAlarm();
+  renderMe();
+  renderMapNote();
+  keepAwake(ctrlConnected() && !demoMode);
 
   drawMap();
 }
@@ -1425,6 +1612,18 @@ $("btnWifi").onclick = () => sendWifiWindow();
 $("otaClose").onclick = () => { $("otaBar").style.display = "none"; };
 $("btnDemo").onclick = () => runDemo();
 $("btnSimFall").onclick = () => simulateFallSignal();
+$("btnMe").onclick = () => (meWatch !== null ? stopMe() : startMe());
+$("btnCenterMe").onclick = () => centerMe();
+document.querySelector(".more").addEventListener("click", (e) => {
+  if (e.target.closest("button")) { $("hdr").classList.remove("showMore"); $("moreBtn").setAttribute("aria-expanded", "false"); }
+});
+$("moreBtn").onclick = () => {
+  const on = $("hdr").classList.toggle("showMore");
+  $("moreBtn").setAttribute("aria-expanded", String(on));
+};
+window.addEventListener("online", () => render());
+window.addEventListener("offline", () => render());
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") render(); });
 $("alerts").addEventListener("click", (e) => {
   const b = e.target.closest("[data-resolve]");
   if (b) resolveAlarm(Number(b.dataset.resolve));
@@ -1455,9 +1654,23 @@ $("btnCopy").onclick = async () => {
 };
 window.addEventListener("resize", () => drawMap());
 setInterval(render, 1000);   // refresh "x 秒前"
-if (!navigator.bluetooth) {
-  warn("这个浏览器现在不能用蓝牙。请用 <b>Google Chrome</b>，并从 <b>http://localhost:8001/buddyguard-ble-gps.html</b> 打开（不要双击文件，也不要用 Safari）。");
+if (!window.isSecureContext) {
+  warn("这个网址不是 https，Chrome 不让网页用蓝牙和定位。手机请打开 <b>https</b> 网址；电脑请用 <b>http://localhost:8001/</b>。");
+} else if (!navigator.bluetooth) {
+  warn("这个浏览器现在不能用蓝牙。手机请用<b>安卓 Chrome</b>（iPhone 不支持），电脑请用 <b>Google Chrome</b>。");
 }
+if ("serviceWorker" in navigator && window.isSecureContext && location.protocol.startsWith("http")) {
+  navigator.serviceWorker.register("sw.js").then(() => {
+    addLog({ dir: "info", text: "离线缓存已开启：网页、地图库和看过的底图会存在这台设备上" });
+    updateTileCount().then(render);
+  }).catch((e) => addLog({ dir: "info", text: "离线缓存没开启：" + e.message }));
+  setInterval(() => updateTileCount(), 15000);
+}
+try {
+  if (localStorage.getItem("bg.me") === "1") startMe();
+  else if (navigator.permissions) navigator.permissions.query({ name: "geolocation" })
+    .then((st) => { if (st.state === "granted" && localStorage.getItem("bg.me") !== "0") startMe(); }).catch(() => {});
+} catch {}
 updateNotifyButton();
 $("webVer").textContent = WEB_VERSION;
 addLog({ dir: "info", text: "网页版本 " + WEB_VERSION });
