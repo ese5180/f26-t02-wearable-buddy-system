@@ -170,8 +170,14 @@ config BUDDYGUARD_CONFIRM_AFTER_SECONDS
 config BUDDYGUARD_MAINTENANCE_SECONDS
 	int "Initial laboratory BLE maintenance window"
 	range 0 600
-	default 0 if BUDDYGUARD_APP_BLE
+	default 0 if BUDDYGUARD_APP_BLE || BUDDYGUARD_WIFI
 	default 300
+	help
+	  Seconds after boot during which a tag advertises its maintenance flag
+	  and accepts BLE SMP uploads. Wi-Fi builds take updates from Memfault
+	  over Wi-Fi and never expose SMP, so they start with no window: the tag
+	  is ONLINE from its first heartbeat. Non-Wi-Fi tags keep 300 s for BLE
+	  updates. `bg maintenance 0..600` still opens a window by hand.
 
 config BUDDYGUARD_FAULT_ON_BOOT
 	bool "Inject an unconfirmed-image failure after watchdog setup"

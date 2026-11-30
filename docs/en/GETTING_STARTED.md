@@ -161,7 +161,7 @@ Use a distinct candidate version/build directory, e.g. `--version 1.1.21`, addin
 
 The last path assumes you first built that candidate in `build-bg-tag1-candidate`. Default SMP packet size is 244 bytes; allow several minutes for a ~435 KB image. Keep power on. The client reconnects/resumes the **same file** after transport failures and requests a **test boot**, never permanent host confirmation. Monitor the target's serial port while uploading if desired. Expect the new version, then `Image health check complete; confirm result=0` after at least 15 healthy seconds. Run `bg status` and `images` again: **the intended version must be active and confirmed**. Reopen maintenance after expiry to query images. For C01 use `--name BG-C01`, its USB port, and the counselor artifact.
 
-A tag's advertisements pause while a BLE SMP client is connected. If C01 last saw its maintenance flag, it uses a **600-second grace** instead of the normal 8-second timeout. Grace is bounded; a long/stalled update can still trigger missing status. Admission closes after 300 seconds, but an already-connected upload may finish.
+A tag's advertisements pause while a BLE SMP client is connected. If C01 last saw its maintenance flag, it uses a **600-second grace** instead of the normal 8-second timeout. Grace is bounded; a long/stalled update can still trigger missing status. Admission closes after 300 seconds, but an already-connected upload may finish. Wi-Fi builds (1.6.23 and later) have no boot window; use `bg maintenance <seconds>` over USB if you need one.
 
 Optional reproduction of secure-update checks:
 

@@ -74,7 +74,7 @@ A previously unseen tag is ignored until a valid first frame. C01 emits ONLINE o
 
 The scanner disables controller duplicate filtering (`BT_LE_SCAN_OPT_NONE`) so changed heartbeat payloads from the same address reach the application. The application performs its own sequence filtering.
 
-If the latest tag frame has its maintenance flag set, the roster uses 600 seconds instead. The maintenance window admits BLE SMP connections for 300 seconds by default (`bg maintenance 0..600` overrides it). A connected transfer can finish after the admission deadline. The flag and bounded grace reduce expected-update false alarms but do not guarantee an alarm-free update. Normal frames restore the short timeout.
+If the latest tag frame has its maintenance flag set, the roster uses 600 seconds instead. The maintenance window admits BLE SMP connections for 300 seconds after boot on non-Wi-Fi tags (`bg maintenance 0..600` overrides it). From 1.6.23, Wi-Fi builds start with no window, because they update from Memfault over Wi-Fi and never expose SMP; the Web page shows them ONLINE from the first heartbeat instead of 维护中 for five minutes. A Wi-Fi OTA download still raises the flag while it runs. A connected transfer can finish after the admission deadline. The flag and bounded grace reduce expected-update false alarms but do not guarantee an alarm-free update. Normal frames restore the short timeout.
 
 ## On-air formats
 
