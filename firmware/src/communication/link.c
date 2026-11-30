@@ -8,17 +8,15 @@
 #include <zephyr/sys/atomic.h>
 #include <zephyr/sys/byteorder.h>
 #include "app_ble.h"
-#include "alert_cue.h"
+#include "haptics.h"
 #include "gnss.h"
 #include "radio_link.h"
 #include "radio_driver.h"
-#include "radio_exchange.h"
-#include "radio_history.h"
-#include "haptics.h"
+#include "protocol.h"
 #include "imu.h"
-#include "liveness.h"
-#include "roster.h"
-#include "wifi_fleet.h"
+#include "health.h"
+#include "presence.h"
+#include "fleet.h"
 #if defined(CONFIG_SETTINGS)
 #include <zephyr/settings/settings.h>
 #endif

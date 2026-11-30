@@ -1,26 +1,24 @@
 /* SPDX-License-Identifier: Apache-2.0 */
-/* One worker owns cloud traffic. BLE/LoRa and the watchdog keep running in main.
- *
- * Wi-Fi is for the base only. `bg_wifi mode` (saved in NVS) decides when it may run:
- *   off  - never; field operation is BLE + LoRa only.
- *   auto - only while the board is docked on a computer/powered USB hub (default).
- *   on   - whenever the camp network is in range (e.g. a wall charger at base).
- * `bg_wifi window <min>`, the Web "Base OTA mode" button (Control op 6) or a LoRa
- * WIFI_WINDOW from C01 (tags) opens a temporary window that overrides the mode.
- * In every mode the worker stays off the network while a BLE central (the Web page
- * or an SMP client) is connected: the HTTPS handshake and BLE encryption share the
- * mbedTLS/PSA heap, and on 1.6.20 the pair failed (BLE AES -141, TLS ECONNABORTED)
- * or hung until the watchdog reset the board. When the network is not found the
- * radio is released and the next attempt waits 5 minutes.
- * Wi-Fi 只在基地用：开关存 NVS；有 BLE 连接时不联网；找不到网络就关射频、5 分钟后再试。
- */
+/* Collect fleet snapshots and run cloud I/O on a separate worker. */
+#include <zephyr/app_version.h>
+#include <zephyr/dfu/mcuboot.h>
+#include <zephyr/kernel.h>
+#include <zephyr/sys/atomic.h>
+#include <zephyr/sys/util.h>
+#include <soc/usb_serial_jtag_struct.h>
+#include "memfault/core/platform/device_info.h"
+#include "memfault/metrics/metrics.h"
+#include "fleet.h"
+#include "imu.h"
+#include "radio_link.h"
+#include "presence.h"
+
+#if defined(CONFIG_BUDDYGUARD_WIFI)
 #include <errno.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
 #include <zephyr/dfu/flash_img.h>
-#include <zephyr/dfu/mcuboot.h>
-#include <zephyr/kernel.h>
 #include <zephyr/logging/log.h>
 #include <zephyr/net/net_if.h>
 #include <zephyr/net/net_mgmt.h>
@@ -29,15 +27,84 @@
 #include <zephyr/settings/settings.h>
 #include <zephyr/shell/shell.h>
 #include <zephyr/storage/flash_map.h>
-#include <zephyr/sys/util.h>
 #include <zephyr/sys/clock.h>
 #include "memfault/components.h"
 #include "memfault/ports/zephyr/http.h"
-#include "fleet.h"
-#include "presence.h"
-#include "wifi_fleet.h"
-#include "wire.h"
+#include "protocol.h"
+#endif
 
+static atomic_t usb_host_active;
+
+/* Tag images carry a compiled tag ID, so every tag needs its own image. A distinct
+ * hardware version per tag lets ONE Memfault release hold the counselor image and
+ * each tag's image, and update the whole system together. T01 keeps the original
+ * string so its existing Memfault identity is unchanged.
+ */
+#if defined(CONFIG_BUDDYGUARD_COUNSELOR)
+#define BG_HW_VERSION "xiao-esp32s3-wio-counselor-v1"
+#elif CONFIG_BUDDYGUARD_TAG_ID == 1
+#define BG_HW_VERSION "xiao-esp32s3-wio-tag-v1"
+#else
+#define BG_HW_VERSION "xiao-esp32s3-wio-tag-v1-t0" STRINGIFY(CONFIG_BUDDYGUARD_TAG_ID)
+#endif
+
+void memfault_platform_get_device_info(sMemfaultDeviceInfo *info)
+{
+	*info = (sMemfaultDeviceInfo){
+		.device_serial = CONFIG_BUDDYGUARD_DEVICE_SERIAL,
+		.software_type = IS_ENABLED(CONFIG_BUDDYGUARD_COUNSELOR) ?
+			"buddyguard-counselor" : "buddyguard-tag",
+		.software_version = APP_VERSION_STRING,
+		/* Cloud hardware variants distinguish the two product roles, even
+		 * though both currently use the same development kit. */
+		.hardware_version = BG_HW_VERSION,
+	};
+}
+
+/* Observe USB SOF progression, not a guessed battery percentage or VBUS voltage.
+ * Called in main context so the heartbeat callback never sleeps. USB host activity
+ * alone does not identify the supply when a battery/external source is attached.
+ */
+void bg_fleet_poll(void)
+{
+	uint32_t frame = USB_SERIAL_JTAG.fram_num.sof_frame_index;
+	k_sleep(K_MSEC(3));
+	atomic_set(&usb_host_active,
+		frame != USB_SERIAL_JTAG.fram_num.sof_frame_index);
+}
+
+bool bg_fleet_usb_host_active(void)
+{
+	return atomic_get(&usb_host_active) != 0;
+}
+
+void memfault_metrics_heartbeat_collect_data(void)
+{
+	/* Snapshot existing services; the SDK supplies CPU/heap/thread metrics. */
+	struct bg_radio_stats radio = bg_radio_get_stats();
+	struct bg_imu_snapshot imu = bg_imu_get();
+	bool usb = atomic_get(&usb_host_active) != 0;
+	MEMFAULT_METRIC_SET_UNSIGNED(bg_uptime_s, (uint32_t)(k_uptime_get() / 1000));
+	MEMFAULT_METRIC_SET_UNSIGNED(bg_lora_rx_total, radio.rx_valid);
+	MEMFAULT_METRIC_SET_UNSIGNED(bg_lora_failed_total, radio.tx_exhausted);
+	MEMFAULT_METRIC_SET_UNSIGNED(bg_lora_queue_drops_total, radio.queue_drops);
+	MEMFAULT_METRIC_SET_UNSIGNED(bg_missing_events_total, bg_roster_missing_count());
+	MEMFAULT_METRIC_SET_UNSIGNED(bg_imu_available, imu.available);
+	MEMFAULT_METRIC_SET_UNSIGNED(bg_motion, bg_imu_motion());
+	MEMFAULT_METRIC_SET_UNSIGNED(bg_image_confirmed, boot_is_img_confirmed());
+	MEMFAULT_METRIC_SET_UNSIGNED(bg_usb_host_active, usb);
+	MEMFAULT_METRIC_SET_STRING(bg_power_status, usb ? "USB_HOST_ACTIVE" : "UNKNOWN");
+	MEMFAULT_METRIC_SET_UNSIGNED(bg_battery_soc_available, 0);
+	/* Report the running firmware policy, not an assumed cloud cohort assignment.
+	 * A/B only changes diagnostic sampling; BLE presence and alarms are unchanged. */
+	unsigned interval = CONFIG_MEMFAULT_METRICS_HEARTBEAT_INTERVAL_SECS;
+	MEMFAULT_METRIC_SET_UNSIGNED(bg_report_interval_s, interval);
+	MEMFAULT_METRIC_SET_STRING(bg_ab_variant, interval == 15 ? "B_FAST" :
+		(interval == 60 ? "A_CONTROL" : "CUSTOM"));
+}
+
+#if defined(CONFIG_BUDDYGUARD_WIFI)
+/* At base, defer Wi-Fi while BLE is connected because TLS and Bluetooth share the crypto heap. */
 LOG_MODULE_REGISTER(bg_wifi, LOG_LEVEL_INF);
 enum { WIFI_MODE_OFF, WIFI_MODE_AUTO, WIFI_MODE_ON };
 static const char *const mode_names[] = {"off", "auto", "on"};
@@ -312,3 +379,4 @@ static int bg_wifi_command(const struct shell *sh, size_t argc, char **argv)
 }
 SHELL_CMD_ARG_REGISTER(bg_wifi, NULL, "status | check | mode <off|auto|on> | window <0..60 min> | provision <ssid hex> <psk hex> <project key>",
 	bg_wifi_command, 2, 3);
+#endif

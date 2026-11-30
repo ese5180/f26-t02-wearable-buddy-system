@@ -9,12 +9,9 @@
 #include "fleet.h"
 #include "gnss.h"
 #include "haptics.h"
-#include "wifi_fleet.h"
 #include "imu.h"
-#include "liveness.h"
 #include "presence.h"
 #include "radio_link.h"
-#include "roster.h"
 LOG_MODULE_REGISTER(buddyguard, LOG_LEVEL_INF);
 
 int main(void)

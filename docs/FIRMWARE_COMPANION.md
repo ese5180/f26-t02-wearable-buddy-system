@@ -4,20 +4,26 @@ Team 02 · Jet2Holiday
 
 ## 目录与职责 / Source map
 
-| Module | Responsibility / 职责 | Start here / 阅读入口 |
-| --- | --- | --- |
-| Startup | Starts services and coordinates the health loop. / 初始化各服务并协调主循环和健康检查。 | [main.c](../firmware/src/main.c), `main()` |
-| Drivers | Own physical I²C, UART and LoRa I/O. / 封装物理总线和 LoRa 收发。 | [lsm6dso_fifo.c](../firmware/src/drivers/lsm6dso_fifo.c), `bg_fifo_decode()` · [l76k.c](../firmware/src/drivers/l76k.c), `bg_l76k_receive()` · [wio_sx1262.c](../firmware/src/drivers/wio_sx1262.c), `bg_radio_driver_send()` |
-| Sensors | Collect IMU and GNSS data, report motion and classify possible falls. / 采集 IMU 和 GPS，更新运动状态并判定疑似摔倒。 | [imu.c](../firmware/src/sensors/imu.c), `bg_imu_process_sample()` · [motion.c](../firmware/src/sensors/motion.c), `bg_motion_update()` · [fall_detection.c](../firmware/src/sensors/fall_detection.c), `bg_fall_update()` · [gnss.c](../firmware/src/sensors/gnss.c), `bg_gnss_position()` |
-| Input | Routes Wio USER presses and owns the tag's cancellation timer. / 处理 Wio USER 键和摔倒取消倒计时。 | [user_button.c](../firmware/src/input/user_button.c), `bg_user_button_on_press()` / `bg_user_button_on_long_press()` · [fall_alert.c](../firmware/src/input/fall_alert.c), `bg_fall_alert_start()` / `bg_fall_alert_tick()` |
-| Actuators | Drives the DRV2605L and queues C01 vibration cues. / 驱动振动马达并调度辅导员端提示。 | [haptics.c](../firmware/src/actuators/haptics.c), `bg_haptics_play()` · [alert_cue.c](../firmware/src/actuators/alert_cue.c), `bg_alert_cue()` |
-| BLE | Advertises presence and connects C01 to the web app over GATT. / 标签广播签到，C01 用 GATT 接收网页命令和回传事件。 | [presence.c](../firmware/src/communication/ble/presence.c), `bg_presence_tick()` · [app_ble.c](../firmware/src/communication/ble/app_ble.c), `bg_app_control_write()` / `bg_app_publish_work()` |
-| LoRa | Owns queued requests, acknowledgments, retries and duplicate detection. / 管理收发队列、应答、重试和去重。 | [link.c](../firmware/src/communication/lora/link.c), `bg_radio_worker()` / `bg_radio_dispatch()` · [exchange.c](../firmware/src/communication/lora/exchange.c), `bg_radio_exchange_next()` · [history.c](../firmware/src/communication/lora/history.c), `bg_radio_history_seen()` |
-| Protocol | Encodes and validates BLE presence and LoRa packets. / 编码和校验 BLE 签到帧及 LoRa 数据包。 | [wire.c](../firmware/src/communication/protocol/wire.c), `bg_presence_decode()` / `bg_radio_frame_valid()` / `bg_incident_position_decode()` · [wire.h](../firmware/include/wire.h) |
-| Roster | Tracks which tags are online, missing, recovered or in maintenance. / 维护各标签的签到和离线状态。 | [roster.c](../firmware/src/roster/roster.c), `bg_roster_poll()` |
-| Fleet and OTA | Collects diagnostics and stages Memfault downloads in the secondary slot. / 汇总设备诊断，把 OTA 镜像写入备用槽。 | [fleet.c](../firmware/src/fleet/fleet.c), `bg_fleet_poll()` · [wifi_fleet.c](../firmware/src/fleet/wifi_fleet.c), `bg_wifi_cloud_cycle()` / `bg_wifi_update_complete()` |
-| Update and recovery | Confirms a healthy trial image and detects stalled threads. / 确认健康的试运行镜像并监测线程卡死。 | [health.c](../firmware/src/update/health.c), `bg_health_cycle()` · [liveness.c](../firmware/src/update/liveness.c), `bg_live_stalled()` / `bg_live_trip()` · [MCUboot settings](../firmware/sysbuild.conf) |
-| USB console | Routes bench and maintenance commands to their service APIs. / 将台架验证和维护命令交给对应服务。 | [commands.c](../firmware/src/console/commands.c), `bg_console_command()` · [ble_admin.c](../firmware/src/console/ble_admin.c), `bg_ble_admin_command()` |
+`firmware/src/` keeps four module folders and the `main.c` entry point.
+`firmware/src/` 分成四个模块，`main.c` 是启动入口。
+
+| Folder / 目录 | File and key functions / 文件与关键函数 |
+| --- | --- |
+| Startup / 启动 | [main.c](../firmware/src/main.c) · `main()` initializes services and runs the health loop. / 初始化服务并协调主循环。 |
+| Communication / 通信 | [presence.c](../firmware/src/communication/presence.c) · `bg_presence_tick()` advertises check-ins, `bg_roster_poll()` tracks missing tags. / BLE 签到与标签名单。 |
+| Communication / 通信 | [app_ble.c](../firmware/src/communication/app_ble.c) · `bg_app_control_write()` handles web commands, `bg_app_publish_work()` sends GATT events. / 网页命令和事件。 |
+| Communication / 通信 | [link.c](../firmware/src/communication/link.c) · `bg_radio_worker()` sends and receives LoRa, `bg_radio_dispatch()` handles incoming packets. / LoRa 队列、收发与分流。 |
+| Communication / 通信 | [protocol.c](../firmware/src/communication/protocol.c) · `bg_radio_frame_valid()`, `bg_radio_exchange_next()`, `bg_radio_history_seen()` validate, retry and deduplicate packets. / 帧格式、重试和去重，可在电脑上测试。 |
+| Drivers / 驱动 | [wio_sx1262.c](../firmware/src/drivers/wio_sx1262.c) · `bg_radio_driver_send()` operates the physical radio. / 直接操作 LoRa 射频芯片。 |
+| Drivers / 驱动 | [lsm6dso_fifo.c](../firmware/src/drivers/lsm6dso_fifo.c) · `bg_fifo_decode()` decodes sensor-timed IMU samples. / 解析 FIFO 样本。 |
+| Drivers / 驱动 | [haptics.c](../firmware/src/drivers/haptics.c) · `bg_haptics_play()` triggers the motor, `bg_alert_cue()` queues counselor vibration. / 马达驱动与辅导员提示队列。 |
+| Sensors / 传感器 | [imu.c](../firmware/src/sensors/imu.c) · `bg_imu_process_sample()` feeds the algorithm and starts the fall prompt. / 连起取样、判断和确认提示。 |
+| Sensors / 传感器 | [motion.c](../firmware/src/sensors/motion.c) · `bg_motion_update()` reports movement, `bg_fall_update()` classifies possible falls. / 普通运动和摔倒是两个独立判断，共用纯 C 文件。 |
+| Sensors / 传感器 | [gnss.c](../firmware/src/sensors/gnss.c) · The UART interrupt validates NMEA, `bg_gnss_position()` returns a recent fix. / 从串口收 NMEA、缓存并返回近期定位。 |
+| System / 系统 | [input.c](../firmware/src/system/input.c) · `bg_user_button_on_press()`, `bg_user_button_on_long_press()` handle USER, and `bg_fall_alert_start()` starts the cancellation timer. / 短按取消，长按 SOS 或集合。 |
+| System / 系统 | [console.c](../firmware/src/system/console.c) · `bg_console_command()` and `bg_ble_admin_command()` route USB commands. / 串口操作和配对恢复。 |
+| System / 系统 | [fleet.c](../firmware/src/system/fleet.c) · `bg_fleet_poll()` monitors docking, `bg_wifi_cloud_cycle()` handles diagnostics and OTA. / 设备监测、云端诊断和下载。 |
+| System / 系统 | [health.c](../firmware/src/system/health.c) · `bg_health_cycle()` confirms trial images, `bg_live_stalled()` detects stalls. / 试运行确认、线程监测和看门狗。 |
 
 ## 执行顺序 / Execution paths
 
@@ -31,11 +37,11 @@ Team 02 · Jet2Holiday
 
 | Type | What it carries / 内容 |
 | --- | --- |
-| [`bg_fall_sample`, `bg_fall_detector`](../firmware/include/fall_detection.h) | A timestamped IMU sample and the state across samples. / 单个带时间戳的样本，以及跨样本维护的摔倒状态机。 |
+| [`bg_fall_sample`, `bg_fall_detector`](../firmware/include/motion.h) | A timestamped IMU sample and the state across samples. / 单个带时间戳的样本，以及跨样本维护的摔倒状态机。 |
 | [`bg_imu_snapshot`](../firmware/include/imu.h) | The latest motion, capture status and detector counters. / 最近运动状态、采样状态和检测计数。 |
-| [`bg_presence_frame`, `bg_position_frame`](../firmware/include/wire.h) | Decoded presence and position fields. Wire encoding is explicit. / 解码后的签到和坐标字段，由协议模块按字节编码。 |
-| [`bg_radio_exchange`](../firmware/include/radio_exchange.h) | The current LoRa transaction, deadline and attempt count. / 当前事务、期限和发送次数。 |
-| [`struct event`](../firmware/src/communication/ble/app_ble.c) | C01's internal event record. The publisher encodes it as a 20-byte GATT event. / C01 的内部事件，发布时编码为 20 字节的 GATT 数据。 |
+| [`bg_presence_frame`, `bg_position_frame`](../firmware/include/protocol.h) | Decoded presence and position fields. Wire encoding is explicit. / 解码后的签到和坐标字段，由协议模块按字节编码。 |
+| [`bg_radio_exchange`](../firmware/include/protocol.h) | The current LoRa transaction, deadline and attempt count. / 当前事务、期限和发送次数。 |
+| [`struct event`](../firmware/src/communication/app_ble.c) | C01's internal event record. The publisher encodes it as a 20-byte GATT event. / C01 的内部事件，发布时编码为 20 字节的 GATT 数据。 |
 
 ## 命名与验证 / Naming and verification
 

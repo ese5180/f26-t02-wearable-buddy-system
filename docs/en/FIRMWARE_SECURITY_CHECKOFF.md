@@ -94,7 +94,7 @@ Key files in the repository:
 - [prj.conf](../../firmware/prj.conf): `CONFIG_BOOTLOADER_MCUBOOT=y`, image management, BLE SMP and Flash management.
 - [sysbuild.conf](../../firmware/sysbuild.conf): MCUboot, ECDSA-P256 and `SB_CONFIG_MCUBOOT_MODE_SWAP_USING_MOVE=y`.
 - [mcuboot.conf](../../firmware/sysbuild/mcuboot.conf): `CONFIG_BOOT_VALIDATE_SLOT0=y`, `CONFIG_BOOT_UPGRADE_ONLY=n`.
-- [health.c](../../firmware/src/update/health.c): watchdog and delayed application confirmation.
+- [health.c](../../firmware/src/system/health.c): watchdog and delayed application confirmation.
 - [build.py](../../scripts/build.py): external private-key selection and post-build verification.
 - [team public root](../../keys/team2-signing-public.pem): public verification material only.
 

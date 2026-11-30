@@ -17,19 +17,16 @@
 | 源文件／公开接口 | 职责 |
 |---|---|
 | `src/main.c` | 启动顺序和每两秒一次的服务循环 |
-| `src/communication/ble/presence.c` / `include/presence.h` | BLE 初始化、广播、连接生命周期、心跳开关和维护接入窗口 |
-| `src/roster/roster.c` / `include/roster.h` | 辅导员被动扫描、标签名单、失联及恢复；标签端为空实现 |
-| `src/communication/lora/link.c` / `include/radio_link.h` | LoRa 消息队列、工作线程、序列号、ACK／重试、QUERY／REPLY |
-| `src/communication/lora/exchange.c` / `include/radio_exchange.h` | 无硬件依赖的事务期限、重试和完成匹配 |
-| `src/communication/lora/history.c` / `include/radio_history.h` | 最近业务消息的有限去重记录 |
+| `src/communication/presence.c` / `include/presence.h` | BLE 广播、连接、维护窗口，以及辅导员的标签签到名单 |
+| `src/communication/link.c` / `include/radio_link.h` | LoRa 消息队列、工作线程、序列号、ACK／重试、QUERY／REPLY |
+| `src/communication/protocol.c` / `include/protocol.h` | 独立于硬件的封包、应答期限、重试和近期消息去重 |
 | `src/drivers/wio_sx1262.c` / `include/radio_driver.h` | 延迟设备初始化、射频参数、SPI 读回、串行收发 |
 | `src/sensors/imu.c` / `include/imu.h` | 可选 LSM6DSO 后台线程、地址识别、六轴快照及过期检查 |
 | `src/sensors/motion.c` / `include/motion.h` | 纯 C UNKNOWN／STILL／MOVING 状态判断 |
-| `src/communication/protocol/wire.c` / `include/wire.h` | 不依赖 RTOS／硬件的编码和帧校验 |
-| `src/update/health.c` / `include/health.h` | watchdog、Flash 分区就绪检查、延迟确认新镜像 |
-| `src/fleet/fleet.c` / `include/fleet.h` | Memfault 设备身份、USB 活动及业务指标 |
-| `src/fleet/wifi_fleet.c` / `include/wifi_fleet.h` | Wi-Fi 配置、HTTPS 上传及云端 OTA 线程 |
-| `src/console/commands.c` | USB shell 到各服务 API 的命令适配 |
+| `src/system/health.c` / `include/health.h` | watchdog、Flash 分区就绪检查、延迟确认新镜像 |
+| `src/system/fleet.c` / `include/fleet.h` | Memfault 设备身份、USB 活动及业务指标 |
+| `src/system/fleet.c` / `include/fleet.h` | Wi-Fi 配置、HTTPS 上传及云端 OTA 线程 |
+| `src/system/console.c` | USB shell 到各服务 API 的命令适配 |
 
 `CMakeLists.txt` 显式列出模块；`prj.conf` 开启 Zephyr 服务，`Kconfig` 定义实验参数，`app.overlay` 描述 Wio B2B 连接，`sysbuild.conf` 与 `sysbuild/mcuboot.conf` 配置签名引导。`conf/` 包含可选 IMU、UART 恢复、Fleet 和 Wi-Fi 配置。角色、ID 和故障开关由 `scripts/build.py` 每次生成，不需要另外维护一套手写角色配置。
 

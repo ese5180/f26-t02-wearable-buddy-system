@@ -90,7 +90,7 @@ Bootloader 预留64 KiB；每个应用槽1,376,256 B（1,344 KiB），含 header
 - [prj.conf](../../firmware/prj.conf)：MCUboot 应用支持、BLE SMP、image-management、Flash 写入。
 - [sysbuild.conf](../../firmware/sysbuild.conf)：MCUboot、ECDSA-P256、swap using move。
 - [mcuboot.conf](../../firmware/sysbuild/mcuboot.conf)：`CONFIG_BOOT_VALIDATE_SLOT0=y`、`CONFIG_BOOT_UPGRADE_ONLY=n`，保留验证与回滚。
-- [health.c](../../firmware/src/update/health.c)：watchdog 与延迟确认。
+- [health.c](../../firmware/src/system/health.c)：watchdog 与延迟确认。
 - [build.py](../../scripts/build.py)：读取仓库外私钥并验证构建产物。
 - [团队公钥](../../keys/team2-signing-public.pem)：Git 中仅保留验证材料。
 

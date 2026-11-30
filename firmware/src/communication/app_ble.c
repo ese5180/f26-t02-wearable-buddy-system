@@ -11,9 +11,9 @@
 #include "app_ble.h"
 #include "gnss.h"
 #include "radio_link.h"
-#include "roster.h"
-#include "wifi_fleet.h"
-#include "wire.h"
+#include "presence.h"
+#include "fleet.h"
+#include "protocol.h"
 
 LOG_MODULE_REGISTER(bg_app, LOG_LEVEL_INF);
 

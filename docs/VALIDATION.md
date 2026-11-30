@@ -165,7 +165,7 @@ replays without candidates or invalid data. A before/after comparison across
 228,165 synthetic samples produced identical decisions and counters (132
 candidates, 57 accepted, 75 rejected, 23 invalid). Full signed T01 and C01 builds
 passed in `build-fifo-cleanup-t01` and `build-fifo-cleanup-c01`, including image
-verification. Only the existing deprecated macros in `src/update/health.c` warned.
+verification. Only the existing deprecated macros in `src/system/health.c` warned.
 The tag's linker RAM allocation is 366,704 / 380,672 bytes (96.33%). These are
 software checks. The connected tag has not been updated with this refactor; the hardware results
 below describe the implementation before cleanup.
@@ -188,7 +188,7 @@ Earlier 1.6.16 and 3.7 records below do not validate this new detector.
 - Full signed T01 (IMU, low power, GNSS, haptics, position, Wi-Fi) and C01
   (GNSS, Wi-Fi) builds passed in the existing Linux Zephyr workspace. Image
   verification used the Team 2 public key. Historical deprecation warnings in
-  `src/update/health.c` remain.
+  `src/system/health.c` remain.
 - Before hardware update, T01 reported 1.6.16 active and confirmed. A verified
   full 8 MiB backup was saved outside Git at
   `/home/rico/buddyguard-backups/t01-before-fifo-20261128/`.

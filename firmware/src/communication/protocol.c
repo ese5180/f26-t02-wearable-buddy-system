@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: Apache-2.0 */
-/* Pure byte encoding/validation; no radio hardware, scheduling or application state. */
+/* Hardware-independent packet encoding, retries and duplicate detection. */
 #include <string.h>
 #include <zephyr/sys/byteorder.h>
-#include "wire.h"
+#include "protocol.h"
 void bg_presence_encode(uint8_t out[BG_PRESENCE_SIZE], uint8_t tag,
 						uint16_t sequence, uint8_t flags, uint8_t role)
 {
@@ -98,4 +98,121 @@ bool bg_incident_position_decode(const uint8_t *data, size_t size, struct bg_pos
 	}
 	position->session = sys_get_le16(data + BG_POSITION_FRAME_SIZE);
 	return true;
+}
+
+/* In-flight LoRa exchange */
+void bg_radio_exchange_start(struct bg_radio_exchange *e,
+	const uint8_t frame[BG_RADIO_FRAME_SIZE], uint32_t now,
+	uint32_t timeout, uint32_t backoff)
+{
+	*e = (struct bg_radio_exchange) {
+		.active = true, .deadline_ms = now,
+		.timeout_ms = timeout, .backoff_ms = backoff,
+	};
+	memcpy(e->frame, frame, sizeof(e->frame));
+}
+
+enum bg_radio_exchange_action bg_radio_exchange_next(struct bg_radio_exchange *e,
+	uint32_t now)
+{
+	/* Subtract before casting so a uint32_t clock wrap preserves short deadlines. */
+	if (!e->active || (int32_t)(now - e->deadline_ms) < 0) {
+		return BG_EXCHANGE_WAIT;
+	}
+	if (e->awaiting) {
+		if (e->attempts >= 3) {
+			e->active = false;
+			return BG_EXCHANGE_EXHAUSTED;
+		}
+		e->awaiting = false;
+		e->deadline_ms = now + e->backoff_ms;
+		return BG_EXCHANGE_WAIT;
+	}
+	return BG_EXCHANGE_SEND;
+}
+
+void bg_radio_exchange_sent(struct bg_radio_exchange *e, uint32_t now)
+{
+	++e->attempts;
+	e->awaiting = true;
+	e->deadline_ms = now + e->timeout_ms;
+}
+
+bool bg_radio_exchange_accept(struct bg_radio_exchange *e,
+	const uint8_t *frame, size_t size)
+{
+	if (!e->active || !e->attempts || e->frame[3] == BG_RADIO_LOCATE ||
+		!bg_radio_frame_valid(frame, size) ||
+		frame[4] != e->frame[4] || frame[6] != e->frame[6] ||
+		frame[7] != e->frame[7]) {
+		return false;
+	}
+	uint8_t expected = e->frame[3] == BG_RADIO_QUERY ? BG_RADIO_REPLY : BG_RADIO_ACK;
+	if (frame[3] != expected) {
+		return false;
+	}
+	/* GATHER and POSSIBLE_FALL require a typed ACK. Preserve legacy support for
+	 * pre-existing packets whose older peers may use an untyped ACK. */
+	if (expected == BG_RADIO_ACK && frame[5] != e->frame[3] &&
+		(frame[5] != 0 || e->frame[3] == BG_RADIO_GATHER || e->frame[3] == BG_RADIO_POSSIBLE_FALL ||
+		 e->frame[3] == BG_RADIO_WIFI_WINDOW)) {
+		return false;
+	}
+	if (bg_radio_is_alert(e->frame[3]) && sys_get_le16(frame + 10) != sys_get_le16(e->frame + 10)) {
+		return false;
+	}
+	e->active = false;
+	return true;
+}
+
+bool bg_radio_exchange_accept_position(struct bg_radio_exchange *e,
+	const struct bg_position_frame *position)
+{
+	if (!e->active || !e->attempts || e->frame[3] != BG_RADIO_LOCATE ||
+	    e->frame[4] != position->tag || sys_get_le16(e->frame + 6) != position->sequence) {
+		return false;
+	}
+	e->active = false;
+	return true;
+}
+
+/* Recent received frames */
+static uint16_t bg_radio_history_alert_session(const uint8_t *frame)
+{
+	return bg_radio_is_alert(frame[3]) ? sys_get_le16(frame + 10) : 0;
+}
+
+bool bg_radio_history_contains(const struct bg_radio_history *h,
+	const uint8_t frame[BG_RADIO_FRAME_SIZE])
+{
+	uint16_t seq = (uint16_t)(frame[6] | ((uint16_t)frame[7] << 8));
+	for (unsigned i = 0; i < BG_RADIO_HISTORY_SIZE; ++i) {
+		if (h->entries[i].valid && h->entries[i].tag == frame[4] &&
+			h->entries[i].type == frame[3] && h->entries[i].sequence == seq &&
+			h->entries[i].session == bg_radio_history_alert_session(frame)) {
+			return true;
+		}
+	}
+	return false;
+}
+
+void bg_radio_history_record(struct bg_radio_history *h,
+	const uint8_t frame[BG_RADIO_FRAME_SIZE])
+{
+	h->entries[h->next].tag = frame[4];
+	h->entries[h->next].type = frame[3];
+	h->entries[h->next].sequence = (uint16_t)(frame[6] | ((uint16_t)frame[7] << 8));
+	h->entries[h->next].session = bg_radio_history_alert_session(frame);
+	h->entries[h->next].valid = true;
+	h->next = (h->next + 1) % BG_RADIO_HISTORY_SIZE;
+}
+
+bool bg_radio_history_seen(struct bg_radio_history *h,
+	const uint8_t frame[BG_RADIO_FRAME_SIZE])
+{
+	if (bg_radio_history_contains(h, frame)) {
+		return true;
+	}
+	bg_radio_history_record(h, frame);
+	return false;
 }

@@ -14,4 +14,13 @@ int bg_presence_tick(void);
 void bg_presence_maintenance(unsigned seconds);
 void bg_presence_heartbeat(bool enabled);
 struct bg_presence_status bg_presence_status(void);
+
+/* Start scanner once, poll from main; tag builds are no-ops. */
+int bg_roster_start(void);
+void bg_roster_poll(void);
+uint32_t bg_roster_missing_count(void);
+/* Bit N is set after the first valid heartbeat from tag N this boot. */
+uint32_t bg_roster_known_mask(void);
+/* Timestamp in uptime milliseconds, or -1 before the first heartbeat. */
+int64_t bg_roster_last_seen(uint8_t tag);
 #endif

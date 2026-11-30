@@ -22,4 +22,12 @@ struct bg_haptics_info {
 };
 /* Probe now (force) and report; used by `bg haptics`. */
 struct bg_haptics_info bg_haptics_probe(void);
+
+enum bg_alert_cause {
+	BG_ALERT_SOS = 1,
+	BG_ALERT_FALL,
+	BG_ALERT_MISSING,
+};
+
+int bg_alert_cue(uint8_t tag, enum bg_alert_cause cause);
 #endif

@@ -12,8 +12,8 @@
 #include <zephyr/drivers/i2c.h>
 #include <zephyr/drivers/sensor.h>
 #include <zephyr/logging/log.h>
-#include "fall_alert.h"
-#include "liveness.h"
+#include "input.h"
+#include "health.h"
 #if defined(CONFIG_SETTINGS)
 #include <zephyr/settings/settings.h>
 #endif

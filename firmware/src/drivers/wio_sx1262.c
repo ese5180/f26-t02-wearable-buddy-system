@@ -7,7 +7,7 @@
 #include <zephyr/sys/byteorder.h>
 #include <sx126x/sx126x.h>
 #include "radio_driver.h"
-#include "wire.h"
+#include "protocol.h"
 LOG_MODULE_REGISTER(bg_wio, LOG_LEVEL_INF);
 static const struct device *const radio = DEVICE_DT_GET(DT_ALIAS(lora0));
 static bool tx_mode;

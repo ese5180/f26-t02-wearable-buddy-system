@@ -5,7 +5,7 @@
 #include <stdint.h>
 #include <zephyr/bluetooth/uuid.h>
 #include <zephyr/sys/util.h>
-#include "alert_cue.h"
+#include "haptics.h"
 
 #define BG_APP_SERVICE_UUID BT_UUID_128_ENCODE(0x39c2ae25, 0xc509, 0x4902, 0xbad6, 0xfa7d52cbbb86)
 

@@ -1,9 +1,7 @@
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
-#include "wire.h"
-#include "radio_history.h"
-#include "radio_exchange.h"
+#include "protocol.h"
 int main(void)
 {
     uint8_t fall[BG_RADIO_FRAME_SIZE],ack[BG_RADIO_FRAME_SIZE];

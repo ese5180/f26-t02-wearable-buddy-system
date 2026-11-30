@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 #ifndef BUDDYGUARD_LSM6DSO_FIFO_H
 #define BUDDYGUARD_LSM6DSO_FIFO_H
-#include "fall_detection.h"
+#include "motion.h"
 
 #define BG_FIFO_RATE_HZ 104
 /* Uncompressed accel + gyro + timestamp, all at the same 104 Hz time slot. */

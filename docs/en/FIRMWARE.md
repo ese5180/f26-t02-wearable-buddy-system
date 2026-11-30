@@ -17,19 +17,16 @@ Module comments summarize responsibility; interface comments state units and cal
 | Source / public interface | Responsibility |
 |---|---|
 | `src/main.c` | Startup order and the two-second service loop |
-| `src/communication/ble/presence.c` / `include/presence.h` | BLE stack, advertising data, connection lifecycle, heartbeat and maintenance admission |
-| `src/roster/roster.c` / `include/roster.h` | Counselor passive scanner and per-tag presence/loss/recovery state; no-op on tags |
-| `src/communication/lora/link.c` / `include/radio_link.h` | LoRa event queue, worker, sequences, retries/ACK, role-specific QUERY/REPLY |
-| `src/communication/lora/exchange.c` / `include/radio_exchange.h` | Pure transaction deadline/retry/response matching |
-| `src/communication/lora/history.c` / `include/radio_history.h` | Bounded recent business-event duplicate history |
+| `src/communication/presence.c` / `include/presence.h` | BLE advertising, connection lifecycle, maintenance window, and the counselor roster |
+| `src/communication/link.c` / `include/radio_link.h` | LoRa event queue, worker, sequences, retries/ACK, role-specific QUERY/REPLY |
+| `src/communication/protocol.c` / `include/protocol.h` | Hardware-independent packet encoding, deadline/retry logic and recent-frame deduplication |
 | `src/drivers/wio_sx1262.c` / `include/radio_driver.h` | Deferred device initialization, PHY settings, SPI readback and serialized RX/TX |
 | `src/sensors/imu.c` / `include/imu.h` | Optional LSM6DSO worker, address detection, six-axis snapshot and freshness |
 | `src/sensors/motion.c` / `include/motion.h` | Pure C UNKNOWN/STILL/MOVING classifier |
-| `src/communication/protocol/wire.c` / `include/wire.h` | Hardware-independent encoding and frame validation |
-| `src/update/health.c` / `include/health.h` | Watchdog, flash-slot readiness and delayed MCUboot confirmation |
-| `src/fleet/fleet.c` / `include/fleet.h` | Memfault device identity, USB activity and product metrics |
-| `src/fleet/wifi_fleet.c` / `include/wifi_fleet.h` | Wi-Fi provisioning, HTTPS uploads and cloud OTA worker |
-| `src/console/commands.c` | USB shell adapter calling service APIs |
+| `src/system/health.c` / `include/health.h` | Watchdog, flash-slot readiness and delayed MCUboot confirmation |
+| `src/system/fleet.c` / `include/fleet.h` | Memfault device identity, USB activity and product metrics |
+| `src/system/fleet.c` / `include/fleet.h` | Wi-Fi provisioning, HTTPS uploads and cloud OTA worker |
+| `src/system/console.c` | USB shell adapter calling service APIs |
 
 `firmware/CMakeLists.txt` lists application modules explicitly. `prj.conf` enables Zephyr services; `Kconfig` defines product/demo parameters; `app.overlay` defines the Wio B2B hardware. `sysbuild.conf` and `sysbuild/mcuboot.conf` configure the signed boot chain. `conf/` contains optional IMU, UART recovery, Fleet and Wi-Fi configuration. `scripts/build.py` generates role/ID/fault settings per build; there are no second, hand-edited role profiles to synchronize.
 
@@ -62,7 +59,7 @@ flowchart TD
 
 A healthy cycle means these startup checks and BLE loop are working. It does **not** prove successful LoRa delivery, correct sensor data or supervision safety. Image confirmation also requires the demo heartbeat enabled. Disabling heartbeat does not itself reset the healthy timer; this preserves the prior implementation.
 
-**Thread liveness (1.6.25, revised 1.6.26).** The LoRa worker, the IMU worker and the system work queue each report progress every loop (`src/update/liveness.c`); main arms all three right after starting them. If LoRa or IMU has not reported for `CONFIG_BUDDYGUARD_STALL_SECONDS` (default 15 s; the work queue gets four times that), the main loop logs `STALL: <thread> ...`, marks the Memfault reboot reason, saves any SOS / possible-fall alert that never finished an exchange (`bg_lora/unsent`; a stale key is deleted), and reboots. The trip is latched: main never feeds the 8 s watchdog again, so a thread that wakes up later cannot cancel the reset. After boot the LoRa worker resends the saved alerts with a new boot session, so C01 shows them as new alerts. This was added after a tag whose LoRa worker stopped inside the Zephyr radio driver kept running for minutes with SOS and fall alerts stuck in its queue. Repeated alerts of the same type are merged while one is still waiting (bookkeeping under one spinlock), so the urgent queue never fills with copies. `bg live` shows each thread's age; `bg live hang lora` blocks the LoRa loop on purpose to test the reset. Known gaps: an alert whose three attempts all fail in the driver (fast failure, no hang) is still dropped; persistence needs settings, which are loaded only in Wi-Fi builds.
+**Thread liveness (1.6.25, revised 1.6.26).** The LoRa worker, the IMU worker and the system work queue each report progress every loop (`src/system/health.c`); main arms all three right after starting them. If LoRa or IMU has not reported for `CONFIG_BUDDYGUARD_STALL_SECONDS` (default 15 s; the work queue gets four times that), the main loop logs `STALL: <thread> ...`, marks the Memfault reboot reason, saves any SOS / possible-fall alert that never finished an exchange (`bg_lora/unsent`; a stale key is deleted), and reboots. The trip is latched: main never feeds the 8 s watchdog again, so a thread that wakes up later cannot cancel the reset. After boot the LoRa worker resends the saved alerts with a new boot session, so C01 shows them as new alerts. This was added after a tag whose LoRa worker stopped inside the Zephyr radio driver kept running for minutes with SOS and fall alerts stuck in its queue. Repeated alerts of the same type are merged while one is still waiting (bookkeeping under one spinlock), so the urgent queue never fills with copies. `bg live` shows each thread's age; `bg live hang lora` blocks the LoRa loop on purpose to test the reset. Known gaps: an alert whose three attempts all fail in the driver (fast failure, no hang) is still dropped; persistence needs settings, which are loaded only in Wi-Fi builds.
 
 **I2C recovery and motor (1.6.25, revised 1.6.26).** The LSM6DSO and the DRV2605 share I2C0. A slave interrupted mid-byte (shock on the wiring, MCU reset during a transfer) can hold SDA low; an MCU reset does not clear it because the slaves stay powered. The IMU worker calls `i2c_recover_bus()` after ten consecutive failed reads and, every 10 s, while the IMU cannot be found at all. The DRV2605 is initialized by Zephyr at boot exactly as before. If that failed, the main thread (never the LoRa thread or the fall prompt) reads its STATUS register at boot and every 30 s; when a DRV2605 (ID 3) or DRV2605L (ID 7) answers, the firmware drives the same ERM effect through direct register writes. DRV2604/DRV2604L (IDs 4/6) have no ROM library and are only reported. `bg haptics` shows the I2C result, chip ID, driver state and path. The fall confirmation prompt runs on its own work queue, not the system work queue, because the SX1262 driver completes LoRa transmissions there.
 
