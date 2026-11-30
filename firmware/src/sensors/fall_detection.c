@@ -7,6 +7,7 @@ enum {
 	CUE_BEFORE_MS = 1000,
 	ROTATION_AFTER_MS = 500,
 	MAX_SAMPLE_GAP_MS = 30,
+	REANCHOR_WINDOW_MS = 10000,
 };
 
 struct bg_fall_config bg_fall_default_config(void)
@@ -155,6 +156,7 @@ enum bg_fall_decision bg_fall_update(struct bg_fall_detector *d, const struct bg
 	if (d->state == BG_FALL_COOLDOWN && t >= d->cooldown_until) { d->state = BG_FALL_MONITORING; }
 	if (d->state == BG_FALL_MONITORING && a >= c->impact_mg) {
 		d->impact_ms = t;
+		d->first_impact_ms = t;
 		d->state = BG_FALL_OBSERVING;
 		++d->candidates;
 		d->still_active = false;
@@ -165,6 +167,21 @@ enum bg_fall_decision bg_fall_update(struct bg_fall_detector *d, const struct bg
 		};
 	}
 	if (d->state != BG_FALL_OBSERVING) { return BG_FALL_NONE; }
+	/* Judge stillness after the LAST impact: a pick-up before the real drop, or
+	 * knees then hip, must not use up the window. A later impact (after the
+	 * settling time of the current one) restarts observation, within 10 s of the
+	 * first candidate so continuous activity still ends in a decision. */
+	if (a >= c->impact_mg && t - d->impact_ms >= c->settling_ms &&
+	    t - d->first_impact_ms < REANCHOR_WINDOW_MS) {
+		d->impact_ms = t;
+		d->result.impact_ms = t;
+		d->result.low_cue = d->result.low_cue || cue_supports_impact(&d->low, t, c->cue_ms);
+		d->result.rotation_cue = d->result.rotation_cue ||
+			cue_supports_impact(&d->rotation, t, c->cue_ms);
+		d->result.still_ms = 0;
+		d->still_active = false;
+		if (d->result.reanchors < UINT8_MAX) { ++d->result.reanchors; }
+	}
 	uint64_t elapsed = t - d->impact_ms;
 	if (a > d->result.peak_mg) { d->result.peak_mg = a; }
 	if (g > d->result.peak_rotation_dps) { d->result.peak_rotation_dps = g; }
@@ -186,10 +203,17 @@ enum bg_fall_decision bg_fall_update(struct bg_fall_detector *d, const struct bg
 	} else {
 		d->result.decision = BG_FALL_ACCEPTED;
 	}
-	if (d->result.decision == BG_FALL_ACCEPTED) { ++d->accepted; }
-	else { ++d->rejected; }
-	d->state = BG_FALL_COOLDOWN;
-	d->cooldown_until = t + c->cooldown_ms;
+	if (d->result.decision == BG_FALL_ACCEPTED) {
+		++d->accepted;
+		/* Cooldown only after an alert, so one fall is not reported twice. */
+		d->state = BG_FALL_COOLDOWN;
+		d->cooldown_until = t + c->cooldown_ms;
+	} else {
+		/* A rejected candidate (handling, a stumble) must not blind the
+		 * detector to a real fall right after it. */
+		++d->rejected;
+		d->state = BG_FALL_MONITORING;
+	}
 	return d->result.decision;
 }
 

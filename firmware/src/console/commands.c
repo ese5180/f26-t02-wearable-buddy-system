@@ -67,8 +67,9 @@ static int fall_command(const struct shell *shell, size_t argc, char **argv)
         int rc = bg_imu_capture_begin(&samples, &count, &result);
         if (rc) { shell_error(shell, "No available capture: %d", rc); return rc; }
         fall_config_print(shell);
-        shell_print(shell, "# capture samples=%u decision=%s impact_ms=%llu", count,
-                    bg_fall_decision_name(result.decision), (unsigned long long)result.impact_ms);
+        shell_print(shell, "# capture samples=%u decision=%s impact_ms=%llu restarts=%u", count,
+                    bg_fall_decision_name(result.decision), (unsigned long long)result.impact_ms,
+                    (unsigned)result.reanchors);
         shell_print(shell, "time_ms,ax_mg,ay_mg,az_mg,gx_mrad_s,gy_mrad_s,gz_mrad_s");
         for (unsigned i = 0; i < count; ++i) {
             const struct bg_fall_sample *s = &samples[i];

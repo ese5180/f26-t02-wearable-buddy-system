@@ -24,8 +24,10 @@ snapshot freshness. Angular velocity is reported in mrad/s, not orientation angl
 Configuration registers are read back. Unknown tags, duplicate/missing slot
 members, skipped slot counters, invalid samples, timestamp intervals outside
 7.5–12.5 ms, I2C failures, and current/latched FIFO overrun invalidate the stream.
-A service backlog above 60 FIFO words is conservatively treated as overflow even
-if the hardware has not filled. No paired samples for 200 ms is a stalled stream.
+Each pass drains at most 57 FIFO words; a larger backlog (the worker ran late) is
+read over the following passes without sleeping (1.6.27; before, a backlog above
+60 words, about 190 ms, was discarded as overflow). A hardware overrun is still
+reported from the FIFO status bits. No paired samples for 200 ms is a stalled stream.
 The worker flushes/reconfigures FIFO and requires fresh history; it does not
 classify missing data as stillness. Counters survive recovery. The decoder's
 validity checks are not a payload checksum or a guarantee against all I2C corruption.
@@ -51,7 +53,7 @@ those requires changing conversion/timing validation and retesting.
 | Settling allowance | First 500 ms excluded from stillness confirmation |
 | Stillness | Acceleration magnitude 750–1250 mg inclusive AND angular speed < 30 degrees/s (1.6.26; was 850–1150 mg, 20 degrees/s) |
 | Required stillness | Continuous 2000 ms immediately before the observation window ends |
-| Cooldown | 5000 ms after acceptance/rejection |
+| Cooldown | 5000 ms after an accepted fall only (1.6.27; a rejection re-arms at once) |
 
 **Why 1.6.26 changed four values.** The tag is worn on the wrist, where the arm
 moves and braces during a fall, so the signal rarely approaches true free fall. A
@@ -67,8 +69,14 @@ range as the LSM6DSO setting) before relying on them.
 
 A possible fall requires **impact AND (low-acceleration OR rotation support) AND
 sustained stillness**. The decision is issued at the end of the observation
-window, even if the conditions were satisfied earlier. Subsequent impacts during
-that window update the recorded peak but do not restart the deadline. Quiet
+window, even if the conditions were satisfied earlier. From 1.6.27 a later sample
+at or above the impact threshold, once the current impact's settling time has
+passed, restarts the observation from that impact (`reanchors` counts these), up
+to 10 s after the first candidate; the decision is made after the LAST impact.
+Bench captures showed why: a 1.5 g pick-up opened the window and the real 8.8 g
+drop landed 1.7 s later, close to the deadline, so the old rule rejected it as
+NOT_STILL and then ignored the next 3 s. A rejected candidate now returns to
+monitoring immediately; only an accepted fall starts the cooldown. Quiet
 intervals separated by movement do not add up. Renewed motion before the decision resets the qualifying quiet interval.
 A sample gap above 30 ms or non-increasing time invalidates a candidate.
 

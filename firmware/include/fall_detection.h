@@ -24,6 +24,7 @@ struct bg_fall_result {
 	uint64_t impact_ms;
 	uint32_t peak_mg, peak_rotation_dps, still_ms;
 	bool low_cue, rotation_cue;
+	uint8_t reanchors; /* later impacts that restarted the observation window */
 };
 /* State of one continuous supporting cue. A completed cue remains valid
  * until it ages out of the impact window or acquisition is invalidated. */
@@ -35,7 +36,7 @@ struct bg_fall_detector {
 	struct bg_fall_config config;
 	enum bg_fall_state state;
 	struct bg_fall_result result;
-	uint64_t first_ms, last_ms, impact_ms, cooldown_until;
+	uint64_t first_ms, last_ms, impact_ms, first_impact_ms, cooldown_until;
 	struct bg_fall_cue low, rotation;
 	uint64_t still_start;
 	bool initialized, still_active;

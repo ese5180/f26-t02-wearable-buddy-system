@@ -200,16 +200,21 @@ static void publish(const struct bg_imu_snapshot *sample)
 	k_mutex_unlock(&snapshot_lock);
 }
 
-/* Reject the entire batch if acquisition fails or overruns during the read. */
-static int read_batch(struct bg_fall_sample batch[FIFO_BATCH_SAMPLES], unsigned *count)
+/* Reject the entire batch if acquisition fails or overruns during the read.
+ * At most one batch is drained per pass; a backlog (the thread ran late) is read
+ * over the next passes instead of being discarded. A real hardware overrun is
+ * still reported by bg_fifo_level() from the FIFO status bits. */
+static int read_batch(struct bg_fall_sample batch[FIFO_BATCH_SAMPLES], unsigned *count, bool *more)
 {
 	uint16_t words;
 	int rc = bg_fifo_level(active_bus, &words);
 	if (rc) { return rc; }
-	if (words > FIFO_MAX_WORDS) { return -EOVERFLOW; }
+	/* One pending half-sample can complete first, so leave room for it. */
+	unsigned to_read = MIN(words, FIFO_MAX_WORDS - 3);
+	*more = words > to_read;
 
 	*count = 0;
-	for (unsigned i = 0; i < words; ++i) {
+	for (unsigned i = 0; i < to_read; ++i) {
 		uint8_t word[7];
 		struct bg_fall_sample paired;
 		rc = bg_fifo_read(active_bus, word);
@@ -256,9 +261,10 @@ static void process_sample(struct bg_imu_snapshot *sample, const struct bg_fall_
 	}
 	if (decision != BG_FALL_NONE) {
 		if (decision == BG_FALL_ACCEPTED) { sample->prompt_result = bg_fall_alert_start(); }
-		LOG_INF("FALL decision=%s peak_mg=%u low=%u rotation=%u still_ms=%u",
+		LOG_INF("FALL decision=%s peak_mg=%u low=%u rotation=%u still_ms=%u restarts=%u",
 				bg_fall_decision_name(decision), detector.result.peak_mg,
-				detector.result.low_cue, detector.result.rotation_cue, detector.result.still_ms);
+				detector.result.low_cue, detector.result.rotation_cue, detector.result.still_ms,
+				detector.result.reanchors);
 		freeze_capture(sample);
 		if (decision == BG_FALL_INVALID_DATA) { ring_count = ring_next = 0; }
 	}
@@ -330,7 +336,8 @@ static void worker(void *a, void *b, void *c)
 		}
 		struct bg_fall_sample batch[FIFO_BATCH_SAMPLES];
 		unsigned count = 0;
-		if (!rc) { rc = read_batch(batch, &count); }
+		bool more = false;
+		if (!rc) { rc = read_batch(batch, &count, &more); }
 		if (!rc && !count && k_uptime_get() - last_received > 200) { rc = -ETIMEDOUT; }
 		if (rc) {
 			recover_acquisition(&sample, rc);
@@ -368,7 +375,7 @@ static void worker(void *a, void *b, void *c)
 					sample.fifo_errors, sample.fifo_overflows);
 			last_log = k_uptime_get();
 		}
-		k_sleep(K_MSEC(rc ? 100 : 40));
+		k_sleep(K_MSEC(rc ? 100 : more ? 1 : 40)); /* catch up a backlog right away */
 	}
 }
 
