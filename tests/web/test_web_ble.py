@@ -130,16 +130,16 @@ async def run(stub_leaflet):
         await pg.route("https://unpkg.com/**", route)
         await pg.route("**/*tile.openstreetmap.org/**", lambda r: r.abort())
         await pg.goto(PAGE)
-        assert await pg.inner_text("#noFix") == "暂无定位"
+        assert await pg.inner_text("#noFix") == "No fix yet"
         await pg.click("#btnConnect")
         await pg.wait_for_timeout(2200)
         st = await pg.inner_text("#statusText")
-        assert st == "已连接", st
+        assert st == "Connected", st
         w = await pg.evaluate("window.__written")
         assert w[0][:4] == [1, 1, 0, 0] and len(w[0]) == 16, w
         assert w[0][8:] == [0]*8, "first SYNC cursor 0,0"
         tags = await pg.inner_text("#tags")
-        assert "T01" in tags and "在线" in tags and "尚未出现" in tags and "暂无定位" in tags, tags
+        assert "T01" in tags and "Online" in tags and "Not seen" in tags and "No fix yet" in tags, tags
 
         # README T02 position + T01 no-fix
         await pg.evaluate("""() => {
@@ -150,14 +150,14 @@ async def run(stub_leaflet):
         await pg.wait_for_timeout(200)
         tags = await pg.inner_text("#tags")
         assert "39.954812, -75.191800" in tags, tags
-        assert "暂无定位 · GPS 搜星中" in tags, tags
+        assert "No fix yet · GPS searching" in tags, tags
         assert await pg.is_hidden("#noFix")
 
         # SOS T01 history event, then replay must be ignored
         await pg.evaluate("() => { const f = __frame(2, 1, 0, 9, 0, 250); __evt.push(f); __evt.push(f); }")
         await pg.wait_for_timeout(500)
         assert await pg.is_visible("#alarm"), "SOS opens the full-screen alarm"
-        assert "T01 发出 SOS" in await pg.inner_text("#alarmTitle")
+        assert "T01 sent SOS" in await pg.inner_text("#alarmTitle")
         alerts = await pg.inner_text("#alerts")
         assert alerts.count("SOS") == 1, alerts
         notes = await pg.evaluate("window.__notes")
@@ -169,37 +169,37 @@ async def run(stub_leaflet):
         seen = (await pg.evaluate("window.__written"))[-1]
         assert seen[:4] == [1, 4, 0, 0] and seen[8:] == [9, 0, 0, 0, 4, 3, 2, 1], ("op 4 SEEN for SOS #9", seen)
         assert await pg.evaluate("siren === null")
-        assert "已处理" in await pg.inner_text("#alerts")
+        assert "handled" in await pg.inner_text("#alerts")
 
         # Fall = SOS value 1: alarm with T02's last fix, notification, map link, title flash
         await pg.evaluate("() => __evt.push(__frame(2, 2, 1, 10, 0, 300))")
         await pg.wait_for_timeout(900)
-        assert "T02 摔倒了" in await pg.inner_text("#alarmTitle")
-        assert "检测到碰撞" in await pg.inner_text("#alarmSub")
+        assert "T02 fell" in await pg.inner_text("#alarmTitle")
+        assert "detected an impact" in await pg.inner_text("#alarmSub")
         loc = await pg.inner_text("#alarmLoc")
         assert "39.954812, -75.191800" in loc, loc
         assert "39.954812" in await pg.get_attribute("#alarmGmaps", "href")
         notes = await pg.evaluate("window.__notes")
-        assert len(notes) == 2 and "摔倒" in notes[1]["title"] and "39.954812" in notes[1]["body"], notes
-        assert "摔倒" in await pg.inner_text("#tags")
+        assert len(notes) == 2 and "fell" in notes[1]["title"] and "39.954812" in notes[1]["body"], notes
+        assert "FALL" in await pg.inner_text("#tags")
         titles = set()
         for _ in range(4):
             titles.add(await pg.title()); await pg.wait_for_timeout(450)
-        assert any("摔倒" in t for t in titles), titles
+        assert any("fell" in t for t in titles), titles
         await pg.click("#alarmMap")
         assert await pg.is_hidden("#alarm") and await pg.is_visible("#alarmBar")
         assert await pg.evaluate("siren === null"), "map view mutes the siren"
         await pg.click("#alarmBarAck")
         assert await pg.is_hidden("#alarmBar")
-        assert "摔倒" not in await pg.title()
-        assert "摔倒" not in await pg.inner_text("#tags")
+        assert "fell" not in await pg.title()
+        assert "FALL" not in await pg.inner_text("#tags")
 
         # Simulated fall while connected: alarm, but no real ROLL_CALL and the sync cursor stays C01's
         before_w = len(await pg.evaluate("window.__written"))
         cur = await pg.evaluate("[cursor.boot, cursor.event]")
         await pg.keyboard.press("F")
         await pg.wait_for_timeout(200)
-        assert "T01 摔倒了" in await pg.inner_text("#alarmTitle") and "模拟信号" in await pg.inner_text("#alarmSub")
+        assert "T01 fell" in await pg.inner_text("#alarmTitle") and "simulated" in await pg.inner_text("#alarmSub")
         assert len(await pg.evaluate("window.__written")) == before_w, "simulation writes nothing to C01"
         assert await pg.evaluate("[cursor.boot, cursor.event]") == cur
         await pg.click("#alarmAck")
@@ -209,21 +209,21 @@ async def run(stub_leaflet):
         # Possible Fall = kind 6 (team doc): alarm, kind 7 position status, op 4 seen, op 5 resolved, kind 9
         await pg.evaluate("() => __evt.push(__frame(6, 1, 0, 30, 0, 500))")
         await pg.wait_for_timeout(150)
-        assert "T01 摔倒了" in await pg.inner_text("#alarmTitle")
+        assert "T01 fell" in await pg.inner_text("#alarmTitle")
         await pg.evaluate("() => __evt.push(__frame(7, 1, 0, 0, 30, 2 | (0xFFFF << 8)))")
         await pg.wait_for_timeout(100)
-        assert "正在获取" in await pg.inner_text("#alarmLoc")
+        assert "getting" in (await pg.inner_text("#alarmLoc")).lower()
         await pg.evaluate("() => { __evt.push(__frame(5, 1, 1, 0, Math.round(39.9551 * 1e7), Math.round(-75.1905 * 1e7))); __evt.push(__frame(7, 1, 1, 0, 30, 2 | (1 << 8))); }")
         await pg.wait_for_timeout(100)
         loc = await pg.inner_text("#alarmLoc")
-        assert "39.955100, -75.190500" in loc and "正在获取" not in loc, loc
+        assert "39.955100, -75.190500" in loc and "getting" not in loc.lower(), loc
         await pg.click("#alarmAck")
         await pg.wait_for_timeout(50)
         seen = (await pg.evaluate("window.__written"))[-1]
         assert seen[:4] == [1, 4, 0, 0] and seen[8:] == [30, 0, 0, 0, 4, 3, 2, 1], seen
         await pg.evaluate("() => __evt.push(__frame(9, 1, 1, 31, 30, 100))")
         await pg.wait_for_timeout(100)
-        assert "C01：已查看" in await pg.inner_text("#alerts")
+        assert "C01: seen" in await pg.inner_text("#alerts")
         await pg.click("[data-resolve]")
         await pg.wait_for_timeout(50)
         res = (await pg.evaluate("window.__written"))[-1]
@@ -231,7 +231,7 @@ async def run(stub_leaflet):
         await pg.evaluate("() => __evt.push(__frame(9, 1, 2, 32, 30, 100))")
         await pg.wait_for_timeout(100)
         al = await pg.inner_text("#alerts")
-        assert "C01：已解决" in al, al
+        assert "C01: resolved" in al, al
         rid = await pg.evaluate("alarms.find((a) => a.eventId === 30).id")
         assert await pg.locator(f'[data-resolve="{rid}"]').count() == 0, "the resolved fall has no button any more"
 
@@ -240,15 +240,15 @@ async def run(stub_leaflet):
         await pg.wait_for_timeout(200)
         assert await pg.is_hidden("#alarm")
 
-        # Gather T01: 发送中 -> 短振已启动
+        # Gather T01: Sending -> Short vibration started
         await pg.click(".tag[data-key=T01]")
         await pg.click("#btnGather")
         await pg.wait_for_timeout(20)
         g1 = await pg.inner_text("#gatherText")
-        assert g1.startswith("发送中"), g1
+        assert g1.startswith("Sending"), g1
         await pg.wait_for_timeout(600)
         g2 = await pg.inner_text("#gatherText")
-        assert "短振已启动" in g2, g2
+        assert "Short vibration started" in g2, g2
         w = await pg.evaluate("window.__written")
         assert w[-1][:3] == [1, 2, 1], w[-1]
 
@@ -256,16 +256,16 @@ async def run(stub_leaflet):
         await pg.click("#btnRollCall")
         await pg.wait_for_timeout(30)
         rt0 = await pg.inner_text("#rcText")
-        assert "点名中" in rt0, (rt0, await pg.evaluate("window.__rejected"))
+        assert "Roll call…" in rt0, (rt0, await pg.evaluate("window.__rejected"))
         w = await pg.evaluate("window.__written")
         rc1 = w[-1]
         assert len(rc1) == 16 and rc1[:4] == [1, 3, 0, 0] and rc1[8:] == [0]*8 and rc1[4:8] != [0,0,0,0], rc1
         await pg.wait_for_timeout(500)
         tags = await pg.inner_text("#tags")
-        assert "39.955000, -75.190000" in tags and "点名：✅" in tags, tags
+        assert "39.955000, -75.190000" in tags and "Roll call: ✅" in tags, tags
         rt = await pg.inner_text("#rcText")
-        assert "已回复 1/2" in rt, rt
-        assert "点名：等待回复" in await pg.inner_text("#tags")
+        assert "replied 1/2" in rt, rt
+        assert "Roll call: waiting" in await pg.inner_text("#tags")
         await pg.click("#btnRollCall")
         await pg.wait_for_timeout(50)
         rc2 = (await pg.evaluate("window.__written"))[-1]
@@ -275,29 +275,29 @@ async def run(stub_leaflet):
         req = int.from_bytes(bytes(rc2[4:8]), "little")
         await pg.evaluate(f"() => __evt.push(__frame(7, 2, 4, 0, {req}, 0 | (0xFFFF << 8)))")
         await pg.wait_for_timeout(100)
-        assert "点名结束：T02 没回复" in await pg.inner_text("#rcText")
-        assert "点名：标签没回复" in await pg.inner_text("#tags")
+        assert "Roll call done: no reply from T02" in await pg.inner_text("#rcText")
+        assert "Roll call: tag did not reply" in await pg.inner_text("#tags")
 
-        # The user's real C01 sends TAG_STATE value 4 = maintenance: keep the heartbeat, show "维护中", no alarm
+        # The user's real C01 sends TAG_STATE value 4 = maintenance: keep the heartbeat, show "Maintenance", no alarm
         await pg.evaluate("() => __evt.push(new Uint8Array([1,1,1,4, 0,0,0,0, 0,0,0,0, 0xE2,4,0,0, 0xC4,0x6D,0x07,0xE2]))")
         await pg.evaluate("() => __evt.push(new Uint8Array([1,1,1,4, 21,0,0,0, 0,0,0,0, 0xE2,4,0,0, 0xC4,0x6D,0x07,0xE2]))")
         await pg.wait_for_timeout(200)
         row = await pg.inner_text(".tag[data-key=T01]")
-        assert "维护中" in row and "上次心跳" in row and "还没有心跳" not in row, row
+        assert "Maintenance" in row and "Last heartbeat" in row and "No heartbeat yet" not in row, row
         assert await pg.is_hidden("#alarm"), "maintenance never rings"
         # Other unknown values are shown, not dropped
         await pg.evaluate("() => __evt.push(new Uint8Array([1,1,2,7, 0,0,0,0, 0,0,0,0, 0xE2,4,0,0, 0xC4,0x6D,0x07,0xE2]))")
         await pg.wait_for_timeout(100)
-        assert "状态 7" in await pg.inner_text(".tag[data-key=T02]")
+        assert "State 7" in await pg.inner_text(".tag[data-key=T02]")
 
         # Text GPS (NUS style) is decoded too
         await pg.evaluate("() => __evt.push(new TextEncoder().encode('$GPGGA,021500.00,3957.2840,N,07511.5150,W,1,07,1.2,20.0,M,,,,*47'))")
         await pg.wait_for_timeout(200)
         tags = await pg.inner_text("#tags")
-        assert "文本 GPS" in tags and "39.954733" in tags, tags
+        assert "Text GPS" in tags and "39.954733" in tags, tags
 
         log = await pg.inner_text("#log")
-        assert "ROLL_CALL" in log and "点名回复" in log and "1.5 秒后重试" in log and "④ 已订阅 Event" in log and "TAG_POSITION T02" in log and "重复事件" in log and "SYNC_DONE OK" in log, log[:500]
+        assert "ROLL_CALL" in log and "roll call reply" in log and "retrying in 1.5 s" in log and "④ Subscribed to Event" in log and "TAG_POSITION T02" in log and "Duplicate event" in log and "SYNC_DONE OK" in log, log[:500]
         await pg.check("#onlyGps")
         only = await pg.inner_text("#log")
         assert "SYNC_DONE" not in only and "TAG_POSITION" in only
@@ -305,7 +305,7 @@ async def run(stub_leaflet):
         # Disconnect
         await pg.evaluate("() => __dev.gatt.disconnect()")
         await pg.wait_for_timeout(100)
-        assert "已断开" in await pg.inner_text("#statusText")
+        assert "Disconnected" in await pg.inner_text("#statusText")
         assert await pg.is_disabled("#btnGather")
 
         if stub_leaflet:
@@ -321,13 +321,13 @@ async def run(stub_leaflet):
         await pg2.goto(PAGE)
         await pg2.click("#btnSimFall")
         await pg2.wait_for_timeout(200)
-        assert "T01 摔倒了" in await pg2.inner_text("#alarmTitle")
-        assert "模拟信号" in await pg2.inner_text("#alarmSub")
-        assert "正在获取位置" in await pg2.inner_text("#alarmLoc")
+        assert "T01 fell" in await pg2.inner_text("#alarmTitle")
+        assert "simulated" in await pg2.inner_text("#alarmSub")
+        assert "Getting position" in await pg2.inner_text("#alarmLoc")
         await pg2.wait_for_timeout(1600)
         loc = await pg2.inner_text("#alarmLoc")
-        assert "39.95" in loc and "-75.19" in loc and "模拟坐标" in loc, loc
-        assert "模拟坐标" in await pg2.inner_text("#tags")
+        assert "39.95" in loc and "-75.19" in loc and "simulated position" in loc, loc
+        assert "simulated position" in await pg2.inner_text("#tags")
         await pg2.click("#alarmAck")
         assert await pg2.is_hidden("#alarm")
         await pg2.keyboard.press("f")          # F key does the same
@@ -337,10 +337,10 @@ async def run(stub_leaflet):
         await pg2.click("#btnDemo")
         await pg2.wait_for_timeout(5000)
         await pg2.wait_for_timeout(2500)   # demo: T02 SOS at ~2 s, T01 fall at 7 s
-        assert "T01 摔倒了" in await pg2.inner_text("#alarmTitle")
-        assert "还有 1 条报警" in await pg2.inner_text("#alarmMore")
+        assert "T01 fell" in await pg2.inner_text("#alarmTitle")
+        assert "1 more open alarm" in await pg2.inner_text("#alarmMore")
         t2 = await pg2.inner_text("#tags")
-        assert "39.95" in t2 and "心跳失联" in t2, t2
+        assert "39.95" in t2 and "Missing" in t2, t2
         await b.close()
     assert not errors, errors
     print("ok", "stub" if stub_leaflet else "fallback")
@@ -352,7 +352,7 @@ async def run_fail():
         await pg.route("https://unpkg.com/**", lambda r: r.abort())
         await pg.goto(PAGE); await pg.click("#btnConnect"); await pg.wait_for_timeout(2500)
         assert await pg.evaluate("__dev.gatt.connected") is False, "failed subscribe must drop the link"
-        assert "未连接（订阅失败）" in await pg.inner_text("#statusText")
+        assert "Not connected (subscription failed)" in await pg.inner_text("#statusText")
         assert "bg_ble forget all" in await pg.inner_text("#warn")
         await b.close()
     print("ok subscribe-fail disconnects")
@@ -365,7 +365,7 @@ async def run_session():
         await pg.add_init_script(MOCK)
         await pg.route("https://unpkg.com/**", lambda r: r.abort())
         await pg.goto(PAGE)
-        assert "web 1.5" in await pg.inner_text("#webVer")
+        assert "web 1.6" in await pg.inner_text("#webVer")
         await pg.click("#btnConnect"); await pg.wait_for_timeout(2300)
         assert await pg.evaluate("synced") is True
         assert await pg.is_enabled("#btnRollCall"), "roll call enabled after SYNC_DONE"
@@ -373,19 +373,19 @@ async def run_session():
         await pg.evaluate("() => __evt.push(__frame(1, 2, 2, 12, 0, 6000))")      # T02 Missing, event 12
         await pg.wait_for_timeout(100)
         notes = await pg.evaluate("window.__notes")
-        assert any("T02 心跳失联" in n["title"] for n in notes), notes
+        assert any("T02 missing" in n["title"] for n in notes), notes
         await pg.evaluate("() => { __evt.push(__frame(8, 2, 1, 13, 12, 500)); __evt.push(__frame(7, 2, 0, 14, 12, 3 | (0xFFFF << 8))); }")
         await pg.wait_for_timeout(100)
         row = await pg.inner_text(".tag[data-key=T02]")
-        assert "LoRa 还能联系上" in row and "失联后定位：等待中" in row, row
+        assert "reachable over LoRa" in row and "Position after missing: Waiting" in row, row
 
         # Unexpected drop -> automatic reconnect: discovery + subscribe + SYNC with the cursor, no chooser
         await pg.evaluate("() => __dev.dropLink()")
         await pg.wait_for_timeout(200)
-        assert "自动重连" in await pg.inner_text("#statusText")
+        assert "reconnecting" in await pg.inner_text("#statusText")
         assert await pg.evaluate("synced") is False and await pg.is_disabled("#btnRollCall")
         await pg.wait_for_timeout(2500)
-        assert "已连接" in await pg.inner_text("#statusText"), await pg.inner_text("#statusText")
+        assert "Connected" in await pg.inner_text("#statusText"), await pg.inner_text("#statusText")
         w = await pg.evaluate("window.__written")
         sync = [f for f in w if f[1] == 1][-1]
         assert sync[8:] == [4, 3, 2, 1, 14, 0, 0, 0], ("SYNC carries boot + last event", sync)
@@ -408,18 +408,18 @@ async def run_session():
         await pg.evaluate("() => { __setBoot(0x0A0B0C0D); __dev.dropLink(); }")
         await pg.wait_for_timeout(2700)
         assert await pg.is_visible("#gapBar"), "gap banner"
-        assert "C01 重启过" in await pg.inner_text("#gapText")
+        assert "C01 restarted" in await pg.inner_text("#gapText")
 
         # macOS Chrome: after a drop the cached device is gone -> no retry storm, red bar, chooser on click
         await pg.evaluate("() => { window.__cacheMiss = true; __dev.dropLink(); }")
         await pg.wait_for_timeout(1600)
         assert await pg.is_visible("#linkBar")
-        assert "重新扫描" in await pg.inner_text("#linkText"), await pg.inner_text("#linkText")
+        assert "scan again" in await pg.inner_text("#linkText"), await pg.inner_text("#linkText")
         n1 = await pg.evaluate("window.__connects")
         await pg.wait_for_timeout(2500)
         assert await pg.evaluate("window.__connects") == n1, "stops retrying after a cache miss"
         notes = await pg.evaluate("window.__notes")
-        assert any("C01 蓝牙断开" in n["title"] for n in notes), notes
+        assert any("C01 Bluetooth lost" in n["title"] for n in notes), notes
         ch = await pg.evaluate("window.__choosers")
         await pg.click("#linkBtn"); await pg.wait_for_timeout(2300)
         assert await pg.evaluate("window.__choosers") == ch + 1, "reconnect opens the chooser"
@@ -444,7 +444,7 @@ async def run_wifi():
         # Old firmware / no Wi-Fi: C01 answers "rejected" -> page stays connected
         await pg.evaluate("window.__wifiReject = true")
         await pg.click("#btnWifi"); await pg.wait_for_timeout(400)
-        assert "不支持" in await pg.inner_text("#wifiText"), await pg.inner_text("#wifiText")
+        assert "has no Wi-Fi window" in await pg.inner_text("#wifiText"), await pg.inner_text("#wifiText")
         assert await pg.evaluate("__dev.gatt.connected") is True
         await pg.evaluate("window.__wifiReject = false")
         # Normal: 10 minutes; C01 started, T01 ACK, T02 no ACK -> page disconnects on purpose
@@ -457,13 +457,13 @@ async def run_wifi():
         assert await pg.evaluate("window.__rejected") == [], await pg.evaluate("window.__rejected")
         assert await pg.is_visible("#otaBar")
         ota = await pg.inner_text("#otaText")
-        assert "T01 ✅" in ota and "T02 ❌" in ota and "基地 OTA 模式到" in ota, ota
+        assert "T01 ✅" in ota and "T02 ❌" in ota and "Base OTA mode until" in ota, ota
         assert await pg.evaluate("__dev.gatt.connected") is False
         await pg.wait_for_timeout(3000)
         assert await pg.evaluate("window.__connects") == n_conn, "no auto-reconnect after base OTA mode"
         assert not await pg.is_visible("#linkBar"), "no link-lost bar for an intended disconnect"
         logs = await pg.evaluate("logRows.map(r => r.text).join('|')")
-        assert "WIFI_WINDOW C01 已进入 Wi-Fi 模式" in logs and "WIFI_WINDOW T02 没回 LoRa ACK" in logs
+        assert "WIFI_WINDOW C01 Wi-Fi window started" in logs and "WIFI_WINDOW T02 No LoRa ACK" in logs
         assert not errors, errors
         await b.close()
     print("ok wifi window: op 6, kind 10, intended disconnect")
@@ -499,7 +499,7 @@ async def run_geo_mobile(stub_leaflet):
         await pg.route("https://unpkg.com/**", route)
         await pg.route("**/*tile.openstreetmap.org/**", lambda r: r.abort())
         await pg.goto(URL)
-        assert await pg.title() == "BuddyGuard · 老师端"
+        assert await pg.title() == "BuddyGuard · Counselor"
         assert not await pg.is_visible("#btnDemo"), "secondary buttons folded on phones"
         await pg.click("#moreBtn"); assert await pg.is_visible("#btnDemo"); await pg.click("#moreBtn")
         await pg.wait_for_timeout(800)
@@ -508,19 +508,19 @@ async def run_geo_mobile(stub_leaflet):
         assert not await pg.is_visible("#meBox")
         await pg.click("#btnMe"); await pg.wait_for_timeout(800)
         mt = await pg.inner_text("#meText")
-        assert "我的位置 ±8 m" in mt, mt
-        assert "开" in await pg.inner_text("#btnMe")
+        assert "My location ±8 m" in mt, mt
+        assert "· on" in await pg.inner_text("#btnMe")
         assert await pg.evaluate("localStorage.getItem('bg.me')") == "1"
         await pg.click("#btnConnect"); await pg.wait_for_timeout(2200)
-        assert await pg.inner_text("#statusText") == "已连接"
+        assert await pg.inner_text("#statusText") == "Connected"
         await pg.click("#btnRollCall"); await pg.wait_for_timeout(900)
         tags = await pg.inner_text("#tags")
         import re as _re
-        assert _re.search(r"离你 34\d m · 在你的北方向", tags), tags
+        assert _re.search(r"34\d m away · to your north", tags), tags
         # Fall alarm card shows distance + direction from the counselor
         await pg.click("#moreBtn"); await pg.click("#btnSimFall"); await pg.wait_for_timeout(1900)
         loc = await pg.inner_text("#alarmLoc")
-        assert "🧭 离你" in loc and "方向" in loc, loc
+        assert "🧭 " in loc and "away · to your" in loc, loc
         assert not await pg.is_visible("#btnDemo"), "more menu closes after a button in it is used"
         await pg.click("#alarmMap"); await pg.wait_for_timeout(400)
         if stub_leaflet:
@@ -533,7 +533,7 @@ async def run_geo_mobile(stub_leaflet):
         await pg.click("#alarmBarAck") if await pg.is_visible("#alarmBarAck") else None
         await pg.click("#btnMe"); await pg.wait_for_timeout(200)
         assert not await pg.is_visible("#meBox") and await pg.evaluate("localStorage.getItem('bg.me')") == "0"
-        assert "离你" not in await pg.inner_text("#tags")
+        assert "away · to your" not in await pg.inner_text("#tags")
         assert not errors, errors
         await b.close()
     print("ok geo + phone layout", "stub" if stub_leaflet else "fallback")
@@ -548,8 +548,8 @@ async def run_geo_denied():
         await pg.route("https://unpkg.com/**", lambda r: r.abort())
         await pg.goto(URL)
         await pg.click("#btnMe"); await pg.wait_for_timeout(300)
-        assert "没有位置权限" in await pg.inner_text("#meText")
-        assert "开" not in await pg.inner_text("#btnMe")
+        assert "No location permission" in await pg.inner_text("#meText")
+        assert "· on" not in await pg.inner_text("#btnMe")
         await b.close()
     print("ok geo denied message")
 
@@ -564,15 +564,15 @@ async def run_offline():
         await pg.wait_for_timeout(800)
         await pg.reload(); await pg.wait_for_timeout(500)
         assert await pg.evaluate("!!navigator.serviceWorker.controller"), "page controlled by the service worker"
-        keys = await pg.evaluate("caches.open('bg-shell-web-1.5').then(c => c.keys()).then(k => k.map(r => new URL(r.url).pathname))")
+        keys = await pg.evaluate("caches.open('bg-shell-web-1.6').then(c => c.keys()).then(k => k.map(r => new URL(r.url).pathname))")
         assert "/" in keys and "/manifest.webmanifest" in keys, keys
         await ctx.set_offline(True)
         await pg.reload(); await pg.wait_for_timeout(800)
-        assert await pg.title() == "BuddyGuard · 老师端"
+        assert await pg.title() == "BuddyGuard · Counselor"
         assert await pg.is_visible("#btnConnect")
-        assert "离线" in await pg.inner_text("#mapNote")
+        assert "offline" in await pg.inner_text("#mapNote")
         await pg.goto(URL + "index.html")
-        assert await pg.title() == "BuddyGuard · 老师端"
+        assert await pg.title() == "BuddyGuard · Counselor"
         await b.close()
     print("ok offline reload from service worker")
 

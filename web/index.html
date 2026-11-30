@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>BuddyGuard · 老师端</title>
+<title>BuddyGuard · Counselor</title>
 <meta name="theme-color" content="#2f6fed">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
@@ -44,7 +44,7 @@
   #alarmGmaps { border: 1px solid var(--line); border-radius: 8px; color: var(--ink); text-decoration: none; }
   #alarmMore { margin-top: 12px; font-size: 13px; color: var(--sub); }
   #alarmSound { margin-top: 8px; font-size: 12px; color: var(--sub); }
-  /* After "在地图上看": a red bar stays at the bottom until the alarm is acknowledged. */
+  /* After "Show on map": a red bar stays at the bottom until the alarm is acknowledged. */
   #alarmBar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 4000; display: none; align-items: center; gap: 12px;
               padding: 12px 18px; background: #b3261e; color: #fff; font-weight: 700; font-size: 15px; }
   #alarmBar button { background: #fff; color: #b3261e; border-color: #fff; font-weight: 700; }
@@ -139,25 +139,25 @@
 </head>
 <body>
 <header id="hdr">
-  <h1>BuddyGuard · 老师端</h1><span id="webVer"></span>
-  <button id="btnConnect" class="primary">连接 C01</button>
-  <button id="btnReconnect" title="不弹选择框，直接连之前选过的 C01" disabled>连接上次的 C01</button>
-  <button id="btnDisconnect" disabled>断开</button>
-  <button id="btnMe" title="用这台手机自己的 GPS 显示老师的位置（不需要网络）">📍 我的位置</button>
-  <button id="moreBtn" aria-expanded="false">⋯ 更多</button>
+  <h1>BuddyGuard · Counselor</h1><span id="webVer"></span>
+  <button id="btnConnect" class="primary">Connect C01</button>
+  <button id="btnReconnect" title="Reconnect to the C01 chosen before, without the picker" disabled>Connect last C01</button>
+  <button id="btnDisconnect" disabled>Disconnect</button>
+  <button id="btnMe" title="Show the counselor's position from this phone's own GPS (no data needed)">📍 My location</button>
+  <button id="moreBtn" aria-expanded="false">⋯ More</button>
   <div class="more">
-  <button id="btnAll" title="C01 的广播里没有服务 UUID 时用这个">显示所有蓝牙设备</button>
-  <button id="btnSync" disabled>重新同步</button>
-  <button id="btnDemo" title="不连蓝牙，用 README 测试帧看效果">演示数据</button>
-  <button id="btnSimFall" class="danger" title="不用去室外：模拟 C01 发来「定位 + 摔倒」两帧，走和真实信号一样的处理（快捷键 F）">模拟收到摔倒信号（F）</button>
-  <button id="btnNotify">🔔 开启系统通知</button>
+  <button id="btnAll" title="Use this if C01 advertises without the service UUID">Show all Bluetooth devices</button>
+  <button id="btnSync" disabled>Resync</button>
+  <button id="btnDemo" title="Without Bluetooth: replay the README test frames">Demo data</button>
+  <button id="btnSimFall" class="danger" title="No need to go outside: simulates C01 sending a position and a fall frame, handled like a real signal (shortcut F)">Simulate fall (F)</button>
+  <button id="btnNotify">🔔 Enable notifications</button>
   </div>
-  <div id="status"><span id="dot"></span><span id="statusText">未连接</span></div>
+  <div id="status"><span id="dot"></span><span id="statusText">Not connected</span></div>
 </header>
 <div id="warn"></div>
-<div id="linkBar"><span id="linkText"></span><button id="linkBtn" class="primary">重新连接 C01</button></div>
-<div id="otaBar"><span id="otaText"></span><button id="otaClose">知道了</button></div>
-<div id="gapBar"><span id="gapText"></span><button id="gapClose">知道了</button></div>
+<div id="linkBar"><span id="linkText"></span><button id="linkBtn" class="primary">Reconnect C01</button></div>
+<div id="otaBar"><span id="otaText"></span><button id="otaClose">OK</button></div>
+<div id="gapBar"><span id="gapText"></span><button id="gapClose">OK</button></div>
 <div id="alarm" role="alertdialog" aria-modal="true" aria-labelledby="alarmTitle">
   <div class="card">
     <div id="alarmIcon">⚠️</div>
@@ -165,64 +165,64 @@
     <div id="alarmSub"></div>
     <div id="alarmLoc"></div>
     <div class="btns">
-      <button id="alarmAck" class="danger">我知道了，马上处理</button>
-      <button id="alarmMap" class="primary">在地图上看</button>
-      <a id="alarmGmaps" target="_blank" rel="noopener">Google 地图导航</a>
+      <button id="alarmAck" class="danger">Got it, handling now</button>
+      <button id="alarmMap" class="primary">Show on map</button>
+      <a id="alarmGmaps" target="_blank" rel="noopener">Navigate in Google Maps</a>
     </div>
     <div id="alarmMore"></div>
     <div id="alarmSound"></div>
   </div>
 </div>
-<div id="alarmBar"><span id="alarmBarText"></span><button id="alarmBarOpen">查看</button><button id="alarmBarAck">我知道了</button></div>
+<div id="alarmBar"><span id="alarmBarText"></span><button id="alarmBarOpen">View</button><button id="alarmBarAck">Got it</button></div>
 
 <main>
   <section class="card">
-    <h2>地图（标签 GPS + 我的位置）</h2>
+    <h2>Map (tag GPS + my location)</h2>
     <div id="mapWrap">
       <div id="map"></div>
       <canvas id="fallback"></canvas>
-      <div id="noFix">暂无定位</div>
+      <div id="noFix">No fix yet</div>
       <div id="mapNote"></div>
-      <div id="meBox"><span class="dot"></span><span id="meText"></span><button id="btnCenterMe" class="mini">回到我</button></div>
+      <div id="meBox"><span class="dot"></span><span id="meText"></span><button id="btnCenterMe" class="mini">Center on me</button></div>
     </div>
   </section>
 
   <div class="side">
     <section class="card">
-      <h2>标签</h2>
+      <h2>Tags</h2>
       <div id="tags"></div>
       <div id="rollcall">
-        <button id="btnRollCall" class="primary" disabled title="ROLL_CALL：01 03 00 00 + 新请求号。C01 向所有已登记标签各要一次位置">全部点名</button>
-        <span id="rcText">连接 C01 后才能点名。</span>
+        <button id="btnRollCall" class="primary" disabled title="ROLL_CALL: 01 03 00 00 + new request ID. C01 asks every enrolled tag for its position once">Roll call all</button>
+        <span id="rcText">Connect C01 to start a roll call.</span>
       </div>
       <div id="gather">
-        <button id="btnGather" disabled>集合</button>
-        <span id="gatherText">连接 C01 并选中一个标签后才能集合。</span>
+        <button id="btnGather" disabled>Gather</button>
+        <span id="gatherText">Connect C01 and select a tag to gather.</span>
       </div>
       <div id="wifiMode">
-        <button id="btnWifi" disabled title="WIFI_WINDOW：01 06 00 00 + 新请求号 + 分钟数。C01 自己开 Wi-Fi，并用 LoRa 通知每个已登记标签">基地 OTA 模式</button>
-        <select id="wifiMin" title="Wi-Fi 打开多久，到时自动回到 BLE + LoRa">
-          <option value="10">10 分钟</option><option value="30" selected>30 分钟</option><option value="60">60 分钟</option>
+        <button id="btnWifi" disabled title="WIFI_WINDOW: 01 06 00 00 + new request ID + minutes. C01 turns on its own Wi-Fi and tells every enrolled tag over LoRa">Base OTA mode</button>
+        <select id="wifiMin" title="How long Wi-Fi stays on before returning to BLE + LoRa">
+          <option value="10">10 min</option><option value="30" selected>30 min</option><option value="60">60 min</option>
         </select>
-        <span id="wifiText">在营地按一下：C01 和标签打开 Wi-Fi，上传诊断、检查 Memfault 更新，到时自动关。</span>
+        <span id="wifiText">Press at base: C01 and the tags turn on Wi-Fi, upload diagnostics and check Memfault for updates, then turn it off automatically.</span>
       </div>
     </section>
     <section class="card">
-      <h2>告警</h2>
-      <div id="alerts"><div class="empty">暂无告警</div></div>
+      <h2>Alerts</h2>
+      <div id="alerts"><div class="empty">No alerts</div></div>
     </section>
   </div>
 
   <section class="card full">
-    <h2>收到的所有数据（最新在上）</h2>
+    <h2>All received data (newest first)</h2>
     <div id="logTools">
-      <label><input type="checkbox" id="onlyGps"> 只看定位</label>
-      <label><input type="checkbox" id="hideSnap"> 隐藏状态快照</label>
-      <button id="btnCopy">复制日志</button>
-      <button id="btnClear">清空</button>
+      <label><input type="checkbox" id="onlyGps"> Positions only</label>
+      <label><input type="checkbox" id="hideSnap"> Hide state snapshots</label>
+      <button id="btnCopy">Copy log</button>
+      <button id="btnClear">Clear</button>
       <span id="logCount" style="margin-left:auto;color:var(--sub)"></span>
     </div>
-    <div id="log"><div class="empty">还没有数据</div></div>
+    <div id="log"><div class="empty">No data yet</div></div>
   </section>
 </main>
 
@@ -237,7 +237,7 @@ const EVT  = "8ed898b1-50a1-4dad-8779-2bfa73ed78b9";
 // Also listen on Nordic UART, in case the friend's board sends GPS as text there.
 const NUS  = "6e400001-b5a3-f393-e0a9-e50e24dcca9e";
 const OPTIONAL_SERVICES = [SVC, NUS];
-const WEB_VERSION = "web 1.5 · 2026-11-29";   // record this with the firmware versions when testing
+const WEB_VERSION = "web 1.6 · 2026-11-30";   // record this with the firmware versions when testing
 const DISPLAYED = [1, 2, 3];               // first-version UI: T01–T03 (protocol covers 1..8)
 const DEFAULT_CENTER = [39.95215, -75.19060];   // Penn Engineering quad (test area)
 
@@ -257,9 +257,9 @@ const OP_SEEN = 4, OP_RESOLVED = 5;
 // Event kind 10 WIFI_RESULT: tag 0 = C01, 1..3 = tags; value 0 queued, 1 Wi-Fi window started, 2 no LoRa ACK,
 // 3 rejected (no Wi-Fi in that firmware); request = Control request; data = minutes. Live only (event ID 0).
 const OP_WIFI_WINDOW = 6, KIND_WIFI = 10;
-const WIFI_RESULT_NAMES = ["已排队", "已进入 Wi-Fi 模式", "没回 LoRa ACK", "不支持（固件没有 Wi-Fi）"];   // Control: req (4-7) new, alert event ID (8-11), C01 boot ID (12-15)
-const POS_STATUS_NAMES = ["等待中", "已拿到新定位", "沿用旧定位", "没有 GPS 定位", "标签没回复"];
-const POS_SOURCE_NAMES = ["点名", "SOS", "可能摔倒", "失联"];
+const WIFI_RESULT_NAMES = ["Queued", "Wi-Fi window started", "No LoRa ACK", "Not supported (firmware has no Wi-Fi)"];   // Control: req (4-7) new, alert event ID (8-11), C01 boot ID (12-15)
+const POS_STATUS_NAMES = ["Waiting", "New fix", "Using last fix", "No GPS fix", "Tag did not reply"];
+const POS_SOURCE_NAMES = ["Roll call", "SOS", "Possible fall", "Missing"];
 const GATHER_NAMES = ["QUEUED", "STARTED", "NO_ACK", "REJECTED"];
 const SYNC_NAMES = ["OK", "HISTORY_GAP", "GATEWAY_RESTARTED"];
 
@@ -281,7 +281,7 @@ for (const id of DISPLAYED) ensureTag(id);
 function ensureTag(idOrKey) {
   const key = typeof idOrKey === "number" ? "T" + String(idOrKey).padStart(2, "0") : idOrKey;
   if (!tags.has(key)) {
-    tags.set(key, { key, id: typeof idOrKey === "number" ? idOrKey : 0, label: key === "TXT" ? "文本 GPS" : key,
+    tags.set(key, { key, id: typeof idOrKey === "number" ? idOrKey : 0, label: key === "TXT" ? "Text GPS" : key,
                     status: "notseen", hb: null, fix: null, trail: [], searching: false });
   }
   return tags.get(key);
@@ -293,9 +293,9 @@ const hex = (bytes) => Array.from(bytes, (b) => b.toString(16).padStart(2, "0").
 const clock = (d) => d.toLocaleTimeString("zh-CN", { hour12: false });
 function ago(t) {
   const s = Math.max(0, Math.round((Date.now() - t) / 1000));
-  if (s < 60) return s + " 秒前";
-  if (s < 3600) return Math.floor(s / 60) + " 分钟前";
-  return Math.floor(s / 3600) + " 小时前";
+  if (s < 60) return s + " s ago";
+  if (s < 3600) return Math.floor(s / 60) + " min ago";
+  return Math.floor(s / 3600) + " h ago";
 }
 function randomReq() {
   const a = new Uint32Array(1);
@@ -323,7 +323,7 @@ function controlFrame(op, tagID, requestID, lastBoot, lastEvent) {
   return new Uint8Array(b);
 }
 async function writeControl(bytes, what) {
-  if (!ctrlChar) throw new Error("没有 Control characteristic");
+  if (!ctrlChar) throw new Error("No Control characteristic");
   addLog({ dir: "out", src: "Control", bytes, text: what });
   if (ctrlChar.writeValueWithResponse) await ctrlChar.writeValueWithResponse(bytes);
   else await ctrlChar.writeValue(bytes);
@@ -331,16 +331,16 @@ async function writeControl(bytes, what) {
 async function sendSync() {
   if (!ctrlChar) return;
   syncReq = randomReq();
-  setStatus("正在同步", "#e0b000");
+  setStatus("Syncing", "#e0b000");
   clearTimeout(syncTimer);
   syncTimer = setTimeout(() => {          // C01 must answer with SYNC_DONE; ask again after 8 s
-    if (syncReq) { addLog({ dir: "info", text: "8 秒没收到 SYNC_DONE，重新发送 SYNC" }); sendSync(); }
+    if (syncReq) { addLog({ dir: "info", text: "No SYNC_DONE for 8 s, sending SYNC again" }); sendSync(); }
   }, 8000);
   try {
     await writeControl(controlFrame(OP_SYNC, 0, syncReq, cursor.boot, cursor.event),
       `SYNC req 0x${syncReq.toString(16).toUpperCase()} · last boot 0x${cursor.boot.toString(16).toUpperCase()} · last event ${cursor.event}`);
   } catch (e) {
-    addLog({ dir: "info", text: "SYNC 写入失败：" + e.message });
+    addLog({ dir: "info", text: "SYNC write failed: " + e.message });
   }
 }
 
@@ -354,10 +354,10 @@ function handleBytes(bytes, src, sim = false) {
   // Not a BuddyGuard frame: show it, and try text GPS (NMEA or "lat,lon").
   const text = asText(bytes);
   const gps = text ? parseTextGps(text) : null;
-  let note = bytes.length === 20 ? "不是 BuddyGuard 帧（version/kind 不对）" : `不是 BuddyGuard 帧（${bytes.length} 字节，应为 20）`;
-  if (text) note += ` · 文本：${text.trim().slice(0, 120)}`;
+  let note = bytes.length === 20 ? "Not a BuddyGuard frame (wrong version/kind)" : `Not a BuddyGuard frame (${bytes.length} bytes, expected 20)`;
+  if (text) note += ` · text: ${text.trim().slice(0, 120)}`;
   if (gps) {
-    note += gps.valid ? ` · 解析到坐标 ${gps.lat.toFixed(6)}, ${gps.lon.toFixed(6)}` : " · GPS 文本但没有定位";
+    note += gps.valid ? ` · parsed position ${gps.lat.toFixed(6)}, ${gps.lon.toFixed(6)}` : " · GPS text without a fix";
     applyFix(ensureTag("TXT"), gps.lat, gps.lon, 0, now);
   }
   addLog({ dir: "in", src, bytes, text: note, gps: !!gps });
@@ -373,7 +373,7 @@ function handleEvent(b, src, now, sim = false) {
 
   if (hist) {
     const key = boot + ":" + eventID;
-    if (seenEvents.has(key)) { addLog({ dir: "in", src, bytes: b, text: `重复事件${idText}（已处理过，忽略）` }); return; }
+    if (seenEvents.has(key)) { addLog({ dir: "in", src, bytes: b, text: `Duplicate event${idText} (already handled, ignored)` }); return; }
     seenEvents.add(key);
     if (!sim) {   // simulated frames never move the real sync cursor
       if (boot !== cursor.boot) cursor = { boot, event: eventID };
@@ -384,9 +384,9 @@ function handleEvent(b, src, now, sim = false) {
   let text = "", isGps = false, isSnap = false;
   switch (kind) {
     case 1: { // TAG_STATE
-      if (tagID < 1 || tagID > 8) { text = "TAG_STATE tag 超出 1..8，忽略"; break; }
+      if (tagID < 1 || tagID > 8) { text = "TAG_STATE tag outside 1..8, ignored"; break; }
       const t = ensureTag(tagID);
-      // 0..3 are in the README. Anything else (e.g. 4 from a newer C01) is shown as "状态 N", not dropped:
+      // 0..3 are in the README. Anything else (e.g. 4 from a newer C01) is shown as "State N", not dropped:
       // the heartbeat in `data` is still valid.
       t.status = value === 2 ? "missing" : value === 0 ? "notseen" : value <= 3 ? "online" :
                  value === STATE_MAINT ? "maint" : "other";
@@ -395,24 +395,24 @@ function handleEvent(b, src, now, sim = false) {
       if (data !== 0xFFFFFFFF) t.hb = now - data;
       else if (!hist) t.hb = null;
       isSnap = !hist;
-      text = `TAG_STATE ${label} ${STATE_NAMES[value] || (value === STATE_MAINT ? "MAINTENANCE 维护中" : "未定义的状态 " + value)}${idText}${hist ? "" : "（快照）"} · 心跳 ${data === 0xFFFFFFFF ? "未知" : data + " ms 前"}`;
+      text = `TAG_STATE ${label} ${STATE_NAMES[value] || (value === STATE_MAINT ? "MAINTENANCE" : "undefined state " + value)}${idText}${hist ? "" : " (snapshot)"} · heartbeat ${data === 0xFFFFFFFF ? "unknown" : data + " ms ago"}`;
       if (hist && value === 2) {
-        addAlert("心跳失联", label, now - (data === 0xFFFFFFFF ? 0 : data));
+        addAlert("Missing", label, now - (data === 0xFFFFFFFF ? 0 : data));
         if (!syncReq && !sim) notifyMissing(t);
       }
-      if (hist && value === 3) addAlert("恢复", label, now - (data === 0xFFFFFFFF ? 0 : data));
+      if (hist && value === 3) addAlert("Recovered", label, now - (data === 0xFFFFFFFF ? 0 : data));
       if (hist && value > STATE_MAINT) {
-        addAlert(`状态 ${value}`, label, now - (data === 0xFFFFFFFF ? 0 : data));
+        addAlert(`State ${value}`, label, now - (data === 0xFFFFFFFF ? 0 : data));
       }
       break;
     }
     case 2: { // SOS: value 0 = SOS button, value 1 = fall / impact detected by the tag [ext]
       const fall = value === SOS_FALL;
-      text = `${fall ? "FALL 摔倒（SOS value 1）" : "SOS"} ${label}${idText} · ${data} ms 前`;
-      if (tagID < 1 || tagID > 8) { text += "（tag 超出 1..8，忽略）"; break; }
-      if (!hist) { text += "（event_id 0，按协议忽略）"; break; }
+      text = `${fall ? "FALL (SOS value 1)" : "SOS"} ${label}${idText} · ${data} ms ago`;
+      if (tagID < 1 || tagID > 8) { text += " (tag outside 1..8, ignored)"; break; }
+      if (!hist) { text += " (event_id 0, ignored per protocol)"; break; }
       const when = now - data;
-      addAlert(fall ? "摔倒" : "SOS", label, when);
+      addAlert(fall ? "Fall" : "SOS", label, when);
       raiseAlarm(fall ? "fall" : "sos", ensureTag(tagID), when, { replay: !!syncReq && !sim, sim, eventId: eventID, boot });
       break;
     }
@@ -428,7 +428,7 @@ function handleEvent(b, src, now, sim = false) {
       if (rollCall && rollCall.req === req) {   // C01 may ack ROLL_CALL with the same result codes
         rollCall.ack = GATHER_NAMES[value] || String(value);
         if (value === 3) { rollCall.phase = "rejected"; clearTimeout(rollCallTimer); }
-        text += "（点名的回复）";
+        text += " (roll call reply)";
       }
       break;
     }
@@ -441,28 +441,28 @@ function handleEvent(b, src, now, sim = false) {
         synced = true;
         needsChooser = false;
         hideLinkLost();
-        setStatus(value === 0 ? "已连接" : "已连接 · 部分历史可能缺失", "#1f9d55");
-        addLog({ dir: "info", text: "⑥ 同步完成，可以点名和集合了" });
+        setStatus(value === 0 ? "Connected" : "Connected · some history may be missing", "#1f9d55");
+        addLog({ dir: "info", text: "⑥ Sync complete; roll call and gather are ready" });
         if (value === 1 || value === 2) showGap(value);
       } else {
-        text += "（不是最新一次 SYNC 的回复，忽略）";
+        text += " (not the reply to the latest SYNC, ignored)";
       }
       break;
     }
     case KIND_FALL: { // Possible Fall (C01 1.6.19): history event, data = ms since C01 received it
-      text = `POSSIBLE_FALL 可能摔倒 ${label}${idText} · ${data} ms 前`;
-      if (tagID < 1 || tagID > 8) { text += "（tag 超出 1..8，忽略）"; break; }
-      if (!hist) { text += "（event_id 0，忽略）"; break; }
+      text = `POSSIBLE_FALL ${label}${idText} · ${data} ms ago`;
+      if (tagID < 1 || tagID > 8) { text += " (tag outside 1..8, ignored)"; break; }
+      if (!hist) { text += " (event_id 0, ignored)"; break; }
       const when = data < 86400000 ? now - data : now;
-      addAlert("摔倒", label, when);
+      addAlert("Fall", label, when);
       raiseAlarm("fall", ensureTag(tagID), when, { replay: !!syncReq && !sim, sim, eventId: eventID, boot });
       break;
     }
     case KIND_POS_STATUS: {
       const source = data & 0xFF, ageS = (data >>> 8) & 0xFFFF;
       isGps = true;
-      text = `POSITION_STATUS ${label} ${POS_STATUS_NAMES[value] || "状态 " + value} · 来源 ${POS_SOURCE_NAMES[source] || source}` +
-             ` · ref ${req} · ${ageS === 0xFFFF ? "C01 没有这个标签的定位" : "最近定位 " + ageS + " 秒前"}${idText}`;
+      text = `POSITION_STATUS ${label} ${POS_STATUS_NAMES[value] || "state " + value} · source ${POS_SOURCE_NAMES[source] || source}` +
+             ` · ref ${req} · ${ageS === 0xFFFF ? "C01 has no fix for this tag" : "last fix " + ageS + " s ago"}${idText}`;
       if (tagID < 1 || tagID > 8) break;
       const t = ensureTag(tagID);
       t.posStatus = { status: value, source, ref: req, ageS, time: now };
@@ -471,13 +471,13 @@ function handleEvent(b, src, now, sim = false) {
       break;
     }
     case KIND_LORA: {
-      text = `LORA_REACH ${label} ${["等待中", "LoRa 有回复", "LoRa 没回复"][value] || "状态 " + value} · 失联事件 #${req} · ${data} ms 前${idText}`;
+      text = `LORA_REACH ${label} ${["Waiting", "LoRa replied", "No LoRa reply"][value] || "state " + value} · Missing event #${req} · ${data} ms ago${idText}`;
       if (tagID >= 1 && tagID <= 8) ensureTag(tagID).lora = value;
       break;
     }
     case KIND_WIFI: {
       const who = tagID === 0 ? "C01" : label;
-      text = `WIFI_WINDOW ${who} ${WIFI_RESULT_NAMES[value] || "状态 " + value} · ${data} 分钟 · req ${req}`;
+      text = `WIFI_WINDOW ${who} ${WIFI_RESULT_NAMES[value] || "state " + value} · ${data} min · req ${req}`;
       if (wifiWin && wifiWin.req === req) {
         wifiWin.results.set(who, value);
         maybeFinishWifi();
@@ -485,7 +485,7 @@ function handleEvent(b, src, now, sim = false) {
       break;
     }
     case KIND_ALERT_STATE: {
-      text = `ALERT_STATE 报警 #${req} ${value === 1 ? "已查看" : value === 2 ? "已解决" : "状态 " + value} · ${data} ms 前${idText}`;
+      text = `ALERT_STATE alert #${req} ${value === 1 ? "seen" : value === 2 ? "resolved" : "state " + value} · ${data} ms ago${idText}`;
       for (const a of alarms) {
         if (a.eventId !== req || a.boot !== boot) continue;
         if (value === 1) a.remote = "seen";
@@ -496,12 +496,12 @@ function handleEvent(b, src, now, sim = false) {
     }
     case 5: { // TAG_POSITION [ext]: value = fix age s, request_id = lat*1e7, data = lon*1e7
       isGps = true;
-      if (tagID < 1 || tagID > 8) { text = "TAG_POSITION tag 超出 1..8，忽略"; break; }
+      if (tagID < 1 || tagID > 8) { text = "TAG_POSITION tag outside 1..8, ignored"; break; }
       const lat = (req | 0) / 1e7, lon = (data | 0) / 1e7;
       const ok = validFix(lat, lon);
-      text = `TAG_POSITION ${label} · ${lat.toFixed(7)}, ${lon.toFixed(7)} · ${value === 255 ? "很旧/无" : value + " 秒前"}${ok ? "" : " · 无效坐标（暂无定位）"}`;
+      text = `TAG_POSITION ${label} · ${lat.toFixed(7)}, ${lon.toFixed(7)} · ${value === 255 ? "very old/none" : value + " s ago"}${ok ? "" : " · invalid position (no fix yet)"}`;
       applyFix(ensureTag(tagID), lat, lon, value, now, sim);
-      if (noteRollCallReply(label, ok, now)) text += " · 点名回复";
+      if (noteRollCallReply(label, ok, now)) text += " · roll call reply";
       break;
     }
   }
@@ -576,7 +576,7 @@ const RECONNECT_DELAYS = [1000, 2000, 4000, 8000, 15000, 30000];
 async function connect(acceptAll) {
   warn("");
   if (!navigator.bluetooth) {
-    warn("这个浏览器不支持蓝牙网页接口。请用 <b>Google Chrome</b>，并从 <b>http://127.0.0.1:8001/…</b> 打开这个页面（不要双击文件，也不要用 Safari）。");
+    warn("This browser does not support Web Bluetooth. Use <b>Google Chrome</b> and open this page from <b>http://127.0.0.1:8001/…</b> (not by double-clicking the file, and not in Safari).");
     return;
   }
   let picked;
@@ -586,9 +586,9 @@ async function connect(acceptAll) {
       : { filters: [{ services: [SVC] }], optionalServices: OPTIONAL_SERVICES };
     picked = await navigator.bluetooth.requestDevice(opts);
   } catch (e) {
-    if (e.name === "SecurityError") warn("Chrome 需要你再点一次「连接 C01」才能弹出选择框。");
-    else if (e.name !== "NotFoundError") warn("选择设备失败：" + e.message);
-    else if (!acceptAll) warn("没找到广播 BuddyGuard 服务的设备。C01 可能被别的设备连着：在 C01 串口输入 <code>bg_ble disconnect</code>，或者点「显示所有蓝牙设备」手动选。");
+    if (e.name === "SecurityError") warn("Chrome needs another press of “Connect C01” to show the device picker.");
+    else if (e.name !== "NotFoundError") warn("Device selection failed: " + e.message);
+    else if (!acceptAll) warn("No device is advertising the BuddyGuard service. C01 may be connected to another device: type <code>bg_ble disconnect</code> on the C01 serial console, or use “Show all Bluetooth devices” and pick it by hand.");
     return;
   }
   await startSession(picked);
@@ -639,41 +639,41 @@ function dropListeners() {
 }
 
 async function openSession() {
-  const name = device.name || "设备";
+  const name = device.name || "device";
   synced = false;
   dropListeners();
-  addLog({ dir: "info", text: `① ${reconnectAttempt ? "重连" : "选中了"} ${name}，正在连接 GATT…` });
-  setStatus("正在连接 " + name, "#e0b000");
+  addLog({ dir: "info", text: `① ${reconnectAttempt ? "Reconnecting to" : "Selected"} ${name}, connecting GATT…` });
+  setStatus("Connecting to " + name, "#e0b000");
   try {
     let server;
     try {
-      server = await withTimeout(device.gatt.connect(), 15000, "15 秒没连上（C01 可能没在广播，或者被别的设备连着）");
+      server = await withTimeout(device.gatt.connect(), 15000, "No connection after 15 s (C01 may not be advertising, or another device is connected to it)");
     } catch (e) {
       // A device granted before a reload may need to be heard advertising first.
       if (!device.watchAdvertisements) throw e;
-      addLog({ dir: "info", text: "   直接连接失败，先等它的广播再连…" });
+      addLog({ dir: "info", text: "   Direct connection failed; waiting for its advertising first…" });
       await withTimeout(new Promise((resolve, reject) => {
         const heard = () => { device.removeEventListener("advertisementreceived", heard); resolve(); };
         device.addEventListener("advertisementreceived", heard);
         device.watchAdvertisements().catch(reject);
-      }), 10000, "10 秒没听到 C01 的广播（可能被别的设备连着：C01 串口 bg_ble disconnect）");
-      server = await withTimeout(device.gatt.connect(), 15000, "连接超时");
+      }), 10000, "No C01 advertising heard for 10 s (another device may be connected: run bg_ble disconnect on the C01 serial console)");
+      server = await withTimeout(device.gatt.connect(), 15000, "Connection timed out");
     }
-    addLog({ dir: "info", text: "② GATT 已连接，正在找服务…" });
+    addLog({ dir: "info", text: "② GATT connected, discovering services…" });
     let services;
     try {
       services = await server.getPrimaryServices();
     } catch (e) {
-      throw new Error("找不到服务（" + e.message + "）。板子上要有 BuddyGuard 服务 " + SVC);
+      throw new Error("Service not found (" + e.message + "). The board must provide the BuddyGuard service " + SVC);
     }
-    addLog({ dir: "info", text: "③ 找到服务：" + (services.map((x) => x.uuid).join("、") || "无") });
+    addLog({ dir: "info", text: "③ Services found: " + (services.map((x) => x.uuid).join(", ") || "none") });
     let subscribed = 0, lastErr = null;
     ctrlChar = null;
     for (const s of services) {
       const chars = await s.getCharacteristics();
       for (const c of chars) {
         const pr = ["read", "write", "writeWithoutResponse", "notify", "indicate"].filter((k) => c.properties[k]);
-        addLog({ dir: "info", text: `   characteristic ${shortName(c.uuid)}（${c.uuid}）${pr.length ? "属性：" + pr.join(", ") : ""}` });
+        addLog({ dir: "info", text: `   characteristic ${shortName(c.uuid)} (${c.uuid})${pr.length ? " properties: " + pr.join(", ") : ""}` });
         if (c.uuid === CTRL) ctrlChar = c;
         if (c.properties.notify || c.properties.indicate) {
           const fn = (ev) => {
@@ -685,26 +685,26 @@ async function openSession() {
           try {
             await subscribe(c);
             subscribed++;
-            addLog({ dir: "info", text: `④ 已订阅 ${shortName(c.uuid)}（加密链路已建立），等数据进来` });
+            addLog({ dir: "info", text: `④ Subscribed to ${shortName(c.uuid)} (encrypted link up), waiting for data` });
           } catch (e) {
             lastErr = e;
-            addLog({ dir: "info", text: `④ 订阅 ${shortName(c.uuid)} 失败：${e.message}` });
+            addLog({ dir: "info", text: `④ Subscribing to ${shortName(c.uuid)} failed: ${e.message}` });
           }
         }
       }
     }
     if (!subscribed) {
       const why = lastErr
-        ? "订阅失败：" + lastErr.message + "。是加密配对对不上（C01 存着旧配对）。<br>" +
-          "1. 在 C01 串口输入 <code>bg_ble forget all</code>，等它打印 <code>ble forget result=0</code>，过几秒再做下一步；<br>" +
-          "2. 回到这里点「连接 C01」→ 选 C01 → Pair。"
-        : "连上了，但没有可订阅的 characteristic。板子需要提供 Event characteristic " + EVT + "（Indicate 或 Notify）。";
+        ? "Subscription failed: " + lastErr.message + ". The encrypted pairing does not match (C01 still holds an old bond).<br>" +
+          "1. Type <code>bg_ble forget all</code> on the C01 serial console, wait for <code>ble forget result=0</code>, then wait a few seconds;<br>" +
+          "2. Come back here, press “Connect C01”, choose C01, then Pair."
+        : "Connected, but there is no characteristic to subscribe to. The board must provide the Event characteristic " + EVT + " (Indicate or Notify).";
       warn(why);
       // Don't hold a link that can't receive anything: C01 would stay "connected" and stop advertising.
-      addLog({ dir: "info", text: "订阅失败，主动断开，让 C01 重新广播（不自动重连，先处理配对）" });
+      addLog({ dir: "info", text: "Subscription failed; disconnecting so C01 advertises again (no auto-reconnect until pairing is fixed)" });
       noAutoReconnect = true;
       try { device.gatt.disconnect(); } catch {}
-      setStatus("未连接（订阅失败）", "#d93025");
+      setStatus("Not connected (subscription failed)", "#d93025");
       render();
       return;
     }
@@ -712,24 +712,24 @@ async function openSession() {
     $("btnDisconnect").disabled = false;
     $("btnSync").disabled = !ctrlChar;
     if (ctrlChar) {
-      addLog({ dir: "info", text: `⑤ 发送 SYNC（游标 boot 0x${cursor.boot.toString(16).toUpperCase()} · event ${cursor.event}），等 SYNC_DONE…` });
+      addLog({ dir: "info", text: `⑤ Sending SYNC (cursor boot 0x${cursor.boot.toString(16).toUpperCase()} · event ${cursor.event}), waiting for SYNC_DONE…` });
       await sendSync();
     } else {
-      setStatus("已连接 " + name + "（只接收）", "#1f9d55");
-      addLog({ dir: "info", text: "⑤ 没有 Control characteristic，只接收数据（不能点名和集合）" });
+      setStatus("Connected to " + name + " (receive only)", "#1f9d55");
+      addLog({ dir: "info", text: "⑤ No Control characteristic: receive only (no roll call or gather)" });
     }
   } catch (e) {
-    addLog({ dir: "info", text: "❌ 连接失败：" + e.message });
-    setStatus("未连接", "#8a91a0");
+    addLog({ dir: "info", text: "❌ Connection failed: " + e.message });
+    setStatus("Not connected", "#8a91a0");
     try { if (device.gatt.connected) device.gatt.disconnect(); } catch {}
     if (/no longer in range|out of range|not in range/i.test(e.message) && !device.watchAdvertisements) {
       // Retrying gatt.connect() cannot help until Chrome scans again (needs a click).
       needsChooser = true;
       reconnectAttempt = 0;
-      setStatus("已断开 · 需要重新选一次 C01", "#d93025");
-      showLinkLost("Chrome 需要重新扫描才能连回 C01。点右边的按钮，在弹出的框里选 BG-C01。");
+      setStatus("Disconnected · choose C01 again", "#d93025");
+      showLinkLost("Chrome must scan again to reach C01. Press the button on the right and choose BG-C01 in the picker.");
     } else if (reconnectAttempt) scheduleReconnect();
-    else warn("连接失败：" + e.message + "<br>C01 同时只接受一个连接：先关掉别的标签页、手机或 nRF Connect，或者在 C01 串口输入 <code>bg_ble disconnect</code>，再点「连接 C01」。");
+    else warn("Connection failed: " + e.message + "<br>C01 accepts one connection at a time: close other tabs, phones or nRF Connect, or type <code>bg_ble disconnect</code> on the C01 serial console, then press “Connect C01”.");
   }
   render();
 }
@@ -737,14 +737,14 @@ async function openSession() {
 function scheduleReconnect() {
   if (userDisconnect || noAutoReconnect || !device) return;
   if (reconnectAttempt >= RECONNECT_DELAYS.length) {
-    setStatus("已断开（自动重连没成功）", "#d93025");
-    showLinkLost("自动重连 " + RECONNECT_DELAYS.length + " 次都没成功。C01 可能断电、走远或被别的设备连着。");
+    setStatus("Disconnected (auto-reconnect failed)", "#d93025");
+    showLinkLost("Auto-reconnect failed " + RECONNECT_DELAYS.length + " times. C01 may be off, out of range or connected to another device.");
     reconnectAttempt = 0;
     updateReconnectButton();
     return;
   }
   const delay = RECONNECT_DELAYS[reconnectAttempt++];
-  setStatus(`已断开 · ${Math.round(delay / 1000)} 秒后自动重连（第 ${reconnectAttempt} 次）`, "#e07b00");
+  setStatus(`Disconnected · reconnecting in ${Math.round(delay / 1000)} s (attempt ${reconnectAttempt})`, "#e07b00");
   clearTimeout(reconnectTimer);
   reconnectTimer = setTimeout(() => { if (!userDisconnect && device && !device.gatt.connected) startSession(device); }, delay);
 }
@@ -754,7 +754,7 @@ function updateReconnectButton() {
   if (!b) return;
   const connected = !!(device && device.gatt && device.gatt.connected);
   b.disabled = connected || sessionBusy || !(device || (navigator.bluetooth && navigator.bluetooth.getDevices));
-  b.textContent = device ? `重新连接 ${device.name || "C01"}` : "连接上次的 C01";
+  b.textContent = device ? `Reconnect ${device.name || "C01"}` : "Connect last C01";
 }
 
 // macOS pairs/encrypts on the first CCCD write; the first try often fails, the second works.
@@ -762,7 +762,7 @@ async function subscribe(c) {
   try {
     await c.startNotifications();
   } catch (e) {
-    addLog({ dir: "info", text: `   订阅失败（${e.message}），1.5 秒后重试…` });
+    addLog({ dir: "info", text: `   Subscription failed (${e.message}), retrying in 1.5 s…` });
     await new Promise((r) => setTimeout(r, 1500));
     await c.startNotifications();
   }
@@ -782,13 +782,13 @@ function onDisconnected() {
   $("btnDisconnect").disabled = true; $("btnSync").disabled = true;
   if (userDisconnect) {
     hideLinkLost();
-    setStatus("已断开", "#8a91a0");
-    addLog({ dir: "info", text: "已断开（你点了断开）" });
+    setStatus("Disconnected", "#8a91a0");
+    addLog({ dir: "info", text: "Disconnected (you pressed Disconnect)" });
   } else {
-    setStatus("已断开（数据可能已过期）", "#d93025");
-    addLog({ dir: "info", text: "蓝牙意外断开（C01 重启、断电、走远，或者加密失败）" });
+    setStatus("Disconnected (data may be out of date)", "#d93025");
+    addLog({ dir: "info", text: "Bluetooth link lost unexpectedly (C01 restarted, lost power, went out of range, or encryption failed)" });
     notifyLinkLost();
-    showLinkLost("C01 断开了：新告警暂时到不了网页（C01 自己仍会振动提醒）。正在自动重连…");
+    showLinkLost("C01 disconnected: new alerts cannot reach this page for now (C01 still vibrates). Reconnecting automatically…");
     if (!sessionBusy) scheduleReconnect();
   }
   updateReconnectButton();
@@ -823,7 +823,7 @@ async function sendWifiWindow() {
   wifiTimer = setTimeout(() => finishWifi(true), 15000);
   render();
   try {
-    await writeControl(controlFrame(OP_WIFI_WINDOW, 0, wifiWin.req, minutes, 0), `WIFI_WINDOW ${minutes} 分钟 req ${wifiWin.req}`);
+    await writeControl(controlFrame(OP_WIFI_WINDOW, 0, wifiWin.req, minutes, 0), `WIFI_WINDOW ${minutes} min req ${wifiWin.req}`);
     wifiWin.phase = "waiting";
   } catch (e) {
     clearTimeout(wifiTimer);
@@ -850,10 +850,10 @@ function finishWifi(timedOut) {
   wifiWin.until = wifiWin.sentAt + wifiWin.minutes * 60000;
   for (const [k, v] of wifiWin.results) if (v === 0) wifiWin.results.set(k, timedOut ? 2 : v);
   const tagsText = [...wifiWin.results].filter(([k]) => k !== "C01")
-    .map(([k, v]) => `${k} ${v === 1 ? "✅" : "❌ " + (WIFI_RESULT_NAMES[v] || v)}`).join("，") || "没有已登记的标签";
-  $("otaText").textContent = `📶 基地 OTA 模式到 ${clock(new Date(wifiWin.until))}：C01 和标签正在连 Wi-Fi，上传诊断、检查 Memfault 更新（${tagsText}）。网页已断开蓝牙，用完点「连接 C01」。`;
+    .map(([k, v]) => `${k} ${v === 1 ? "✅" : "❌ " + (WIFI_RESULT_NAMES[v] || v)}`).join(", ") || "no enrolled tags";
+  $("otaText").textContent = `📶 Base OTA mode until ${clock(new Date(wifiWin.until))}: C01 and the tags are joining Wi-Fi to upload diagnostics and check Memfault for updates (${tagsText}). This page has disconnected Bluetooth; press “Connect C01” when done.`;
   $("otaBar").style.display = "flex";
-  addLog({ dir: "info", text: "基地 OTA 模式已开启，主动断开蓝牙让 C01 上网（不自动重连）" });
+  addLog({ dir: "info", text: "Base OTA mode on; disconnecting Bluetooth so C01 can go online (no auto-reconnect)" });
   userDisconnect = true;
   clearTimeout(reconnectTimer);
   try { if (device && device.gatt.connected) device.gatt.disconnect(); } catch {}
@@ -870,8 +870,8 @@ function notifyLinkLost() {
   beep([660, 0, 440], 180);
   if (!("Notification" in window) || Notification.permission !== "granted") return;
   try {
-    const n = new Notification("⚠️ C01 蓝牙断开", {
-      body: "新告警暂时到不了网页，C01 自己仍会振动。回到页面重新连接。",
+    const n = new Notification("⚠️ C01 Bluetooth lost", {
+      body: "New alerts cannot reach this page; C01 still vibrates. Return to the page to reconnect.",
       tag: "bg-link",
     });
     n.onclick = () => { window.focus(); n.close(); };
@@ -881,8 +881,8 @@ function notifyLinkLost() {
 // ---------- History gap (SYNC_DONE 1 / 2) ----------
 function showGap(value) {
   $("gapText").textContent = value === 2
-    ? "⚠️ C01 重启过：重启前的告警记录拿不到了。当前标签状态是最新的，没处理的告警请当面确认。"
-    : "⚠️ 部分历史缺失：断线太久，C01 只保留最近 32 条记录。当前标签状态是最新的。";
+    ? "⚠️ C01 restarted: alerts from before the restart are lost. Tag states are current; confirm any open alert in person."
+    : "⚠️ Some history is missing: the link was down too long and C01 keeps only the last 32 records. Tag states are current.";
   $("gapBar").style.display = "flex";
 }
 
@@ -891,8 +891,8 @@ function notifyMissing(t) {
   beep([880, 0, 880], 140);
   if (!("Notification" in window) || Notification.permission !== "granted") return;
   try {
-    const n = new Notification(`⚠️ ${t.label} 心跳失联`, {
-      body: "C01 正在用 LoRa 联系这个标签，并请求它的位置。",
+    const n = new Notification(`⚠️ ${t.label} missing`, {
+      body: "C01 is contacting this tag over LoRa and requesting its position.",
       tag: "bg-missing-" + t.key,
     });
     n.onclick = () => { window.focus(); n.close(); };
@@ -925,17 +925,17 @@ function raiseAlarm(kind, t, when, opts = {}) {
               replay: !!opts.replay, sim: !!opts.sim, via: opts.via || "",
               eventId: opts.eventId || 0, boot: opts.boot || 0, posStatus: undefined, remote: "", acked: false };
   alarms.push(a);
-  const al = alerts.find((x) => !x.alarmId && x.label === a.label && (x.kind === "SOS" || x.kind.startsWith("摔倒")));
+  const al = alerts.find((x) => !x.alarmId && x.label === a.label && (x.kind === "SOS" || x.kind.startsWith("Fall")));
   if (al) al.alarmId = a.id;
   t.alarm = kind;
   alarmHidden = false;
   alarmMuted = false;
   startSiren();
-  startTitleFlash(`${a.label} ${kind === "fall" ? "摔倒了" : "SOS"}`);
+  startTitleFlash(`${a.label} ${kind === "fall" ? "fell" : "SOS"}`);
   sendAlarmNotification(a);
   if (t.fix && useLeaflet) map.setView([t.fix.lat, t.fix.lon], 18);
   // No roll call here: C01 asks the tag for the incident fix itself and reports it as kind 7 / kind 5.
-  addLog({ dir: "info", text: `🚨 报警：${a.label} ${kind === "fall" ? "摔倒（检测到碰撞）" : "SOS"}${a.sim ? "（模拟信号）" : ""}` });
+  addLog({ dir: "info", text: `🚨 Alarm: ${a.label} ${kind === "fall" ? "fall (impact detected)" : "SOS"}${a.sim ? " (simulated)" : ""}` });
   render();
 }
 
@@ -943,19 +943,19 @@ function openAlarms() { return alarms.filter((a) => !a.acked); }
 
 function alarmTexts(a) {
   const t = tags.get(a.key);
-  const title = `${a.label} ${a.kind === "fall" ? "摔倒了！" : "发出 SOS！"}`;
-  const sub = `${a.kind === "fall" ? "标签检测到碰撞" : "标签按下了 SOS"}${a.via ? "（" + a.via + "）" : ""} · ${clock(new Date(a.when))}（${ago(a.when)}）` +
-              (a.replay ? " · 重连后补收" : "") + (a.sim ? " · 模拟信号" : "");
+  const title = `${a.label} ${a.kind === "fall" ? "fell!" : "sent SOS!"}`;
+  const sub = `${a.kind === "fall" ? "Tag detected an impact" : "Tag SOS button pressed"}${a.via ? " (" + a.via + ")" : ""} · ${clock(new Date(a.when))} (${ago(a.when)})` +
+              (a.replay ? " · received after reconnect" : "") + (a.sim ? " · simulated" : "");
   // C01 reports the incident fix with kind 7 (ref = this alert's event ID): 0 waiting, 1 fresh, 2 stale, 3 no fix, 4 no reply
   const ps = a.posStatus;
-  const note = ps === 0 ? " · 正在获取摔倒时的位置…" : ps === 2 ? " · 标签没有新定位，这是旧位置" :
-               ps === 3 ? " · 标签没有 GPS 定位" : ps === 4 ? " · 标签没回复位置" : "";
+  const note = ps === 0 ? " · getting the position at the fall…" : ps === 2 ? " · no new fix; this is the last known position" :
+               ps === 3 ? " · tag has no GPS fix" : ps === 4 ? " · tag did not reply with a position" : "";
   let loc;
   if (t && t.fix) {
-    loc = `📍 ${t.fix.lat.toFixed(6)}, ${t.fix.lon.toFixed(6)} · 定位于 ${ago(t.fix.time)}` +
-          (t.fix.sim ? "（模拟坐标）" : "") + note + (me ? `\n🧭 ${meDistText(t)}` : "");
+    loc = `📍 ${t.fix.lat.toFixed(6)}, ${t.fix.lon.toFixed(6)} · fix ${ago(t.fix.time)}` +
+          (t.fix.sim ? " (simulated position)" : "") + note + (me ? `\n🧭 ${meDistText(t)}` : "");
   } else {
-    loc = (ps === 0 ? "正在获取位置…" : "暂无定位") + (ps === 3 || ps === 4 ? note : (t && t.searching ? " · GPS 搜星中" : ""));
+    loc = (ps === 0 ? "Getting position…" : "No fix yet") + (ps === 3 || ps === 4 ? note : (t && t.searching ? " · GPS searching" : ""));
   }
   return { title, sub, loc, fix: t && t.fix };
 }
@@ -980,8 +980,8 @@ function renderAlarm() {
   $("alarmLoc").textContent = x.loc;
   $("alarmGmaps").style.display = x.fix ? "" : "none";
   if (x.fix) $("alarmGmaps").href = `https://www.google.com/maps?q=${x.fix.lat.toFixed(6)},${x.fix.lon.toFixed(6)}`;
-  $("alarmMore").textContent = open.length > 1 ? `还有 ${open.length - 1} 条报警没处理` : "";
-  $("alarmSound").textContent = audioCtx && audioCtx.state === "running" ? "" : "（声音没开：点一下页面任意位置）";
+  $("alarmMore").textContent = open.length > 1 ? `${open.length - 1} more open alarm(s)` : "";
+  $("alarmSound").textContent = audioCtx && audioCtx.state === "running" ? "" : "(Sound is off: tap anywhere on the page)";
   $("alarmBarText").textContent = `🚨 ${x.title} ${clock(new Date(a.when))} · ${x.loc}`;
 }
 
@@ -997,7 +997,7 @@ function ackAlarm() {
 }
 
 function markAlarmHandled(a) {
-  const kind = a.kind === "fall" ? "摔倒" : "SOS";
+  const kind = a.kind === "fall" ? "Fall" : "SOS";
   const alert = alerts.find((x) => x.alarmId === a.id) ||
                 alerts.find((x) => !x.seen && x.label === a.label && x.kind.startsWith(kind));
   if (alert) { alert.seen = true; alert.alarmId = a.id; }
@@ -1012,10 +1012,10 @@ async function sendAlertState(a, op) {
   if (!a.eventId || a.sim || !ctrlChar || !ctrlConnected()) return;
   try {
     await writeControl(controlFrame(op, 0, randomReq(), a.eventId, a.boot),
-      `${op === OP_SEEN ? "SEEN 已查看" : "RESOLVED 已解决"} · 报警 #${a.eventId}（${a.label}）`);
+      `${op === OP_SEEN ? "SEEN" : "RESOLVED"} · alert #${a.eventId} (${a.label})`);
     if (op === OP_RESOLVED) a.resolvedSent = true;
   } catch (e) {
-    addLog({ dir: "info", text: "通知 C01 失败：" + e.message });
+    addLog({ dir: "info", text: "Could not notify C01: " + e.message });
   }
 }
 
@@ -1066,16 +1066,16 @@ function simulateFallSignal() {
   const lat = SIM_BASE.lat + (Math.random() - 0.5) * 0.00024;    // about ±13 m
   const lon = SIM_BASE.lon + (Math.random() - 0.5) * 0.00030;
   const id = simEventId++;
-  addLog({ dir: "info", text: `模拟：C01 发来 ${t.label} 的可能摔倒和位置（不是真实信号）` });
-  handleBytes(eventBytes(KIND_FALL, t.id, 0, id, 0, 300, SIM_BOOT), "模拟", true);
-  handleBytes(eventBytes(KIND_POS_STATUS, t.id, 0, 0, id, 2 | (0xFFFF << 8), SIM_BOOT), "模拟", true);
+  addLog({ dir: "info", text: `Simulation: C01 sends a possible fall and position for ${t.label} (not a real signal)` });
+  handleBytes(eventBytes(KIND_FALL, t.id, 0, id, 0, 300, SIM_BOOT), "Sim", true);
+  handleBytes(eventBytes(KIND_POS_STATUS, t.id, 0, 0, id, 2 | (0xFFFF << 8), SIM_BOOT), "Sim", true);
   setTimeout(() => {
-    handleBytes(eventBytes(5, t.id, 1, 0, Math.round(lat * 1e7), Math.round(lon * 1e7), SIM_BOOT), "模拟", true);
-    handleBytes(eventBytes(KIND_POS_STATUS, t.id, 1, 0, id, 2 | (1 << 8), SIM_BOOT), "模拟", true);
+    handleBytes(eventBytes(5, t.id, 1, 0, Math.round(lat * 1e7), Math.round(lon * 1e7), SIM_BOOT), "Sim", true);
+    handleBytes(eventBytes(KIND_POS_STATUS, t.id, 1, 0, id, 2 | (1 << 8), SIM_BOOT), "Sim", true);
   }, 1500);
 }
 
-// Siren: two tones, 0.45 s each, until acknowledged or "在地图上看".
+// Siren: two tones, 0.45 s each, until acknowledged or "Show on map".
 function unlockAudio() {
   try {
     if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
@@ -1129,11 +1129,11 @@ async function askNotify() {
 }
 function updateNotifyButton() {
   const b = $("btnNotify");
-  if (!("Notification" in window)) { b.textContent = "🔕 浏览器不支持通知"; b.className = "off"; return; }
+  if (!("Notification" in window)) { b.textContent = "🔕 Notifications not supported"; b.className = "off"; return; }
   const p = Notification.permission;
-  b.textContent = p === "granted" ? "🔔 系统通知已开启" : p === "denied" ? "🔕 通知被拦截" : "🔔 开启系统通知";
+  b.textContent = p === "granted" ? "🔔 Notifications on" : p === "denied" ? "🔕 Notifications blocked" : "🔔 Enable notifications";
   b.className = p === "granted" ? "on" : p === "denied" ? "off" : "";
-  b.title = p === "denied" ? "点地址栏左边的图标 → 网站设置 → 通知 → 允许，然后刷新页面" : "";
+  b.title = p === "denied" ? "Tap the icon left of the address bar → Site settings → Notifications → Allow, then reload" : "";
 }
 function sendAlarmNotification(a) {
   if (!("Notification" in window) || Notification.permission !== "granted") return;
@@ -1147,7 +1147,7 @@ function sendAlarmNotification(a) {
     });
     n.onclick = () => { window.focus(); alarmHidden = false; render(); n.close(); };
   } catch (e) {
-    addLog({ dir: "info", text: "系统通知发送失败：" + e.message });
+    addLog({ dir: "info", text: "Notification failed: " + e.message });
   }
 }
 
@@ -1174,7 +1174,7 @@ async function sendRollCall(targetOverride, reason) {
   const rc = rollCall;
   try {
     await writeControl(controlFrame(OP_ROLL_CALL, target, rc.req, 0, 0),
-      `ROLL_CALL ${target ? expected[0] : "全部标签（tag_id 0）"} · req ${rc.req}${reason ? " · " + reason : ""}`);
+      `ROLL_CALL ${target ? expected[0] : "all tags (tag_id 0)"} · req ${rc.req}${reason ? " · " + reason : ""}`);
     if (rc.phase === "sending") rc.phase = "waiting";
   } catch (e) {
     rc.phase = "writefail"; rc.err = e.message;
@@ -1209,11 +1209,11 @@ function noteRollCallStatus(key, status, ref, now) {
 function rollCallLine(key) {
   const rc = rollCall;
   if (!rc || !rc.expected.includes(key)) return "";
-  if (rc.status && rc.status.get(key) === 4 && !rc.replies.has(key)) return `<div style="color:#d93025">点名：标签没回复</div>`;
+  if (rc.status && rc.status.get(key) === 4 && !rc.replies.has(key)) return `<div style="color:#d93025">Roll call: tag did not reply</div>`;
   const r = rc.replies.get(key);
-  if (r) return `<div>点名：✅ ${clock(new Date(r.time))} 回复${r.valid ? "" : "（没有有效定位）"}</div>`;
-  if (rc.phase === "done") return `<div style="color:#d93025">点名：未回复</div>`;
-  if (rc.phase === "waiting" || rc.phase === "sending") return `<div>点名：等待回复…</div>`;
+  if (r) return `<div>Roll call: ✅ replied ${clock(new Date(r.time))}${r.valid ? "" : " (no valid fix)"}</div>`;
+  if (rc.phase === "done") return `<div style="color:#d93025">Roll call: no reply</div>`;
+  if (rc.phase === "waiting" || rc.phase === "sending") return `<div>Roll call: waiting…</div>`;
   return "";
 }
 
@@ -1253,7 +1253,7 @@ function drawMap() {
       const stale = Date.now() - t.fix.time > 30000 || !ctrlConnected();
       const html = `<div class="pin${t.alarm ? " alarm" : ""}" style="--ring:${ringColor(t)};background:${t.alarm ? "#d93025" : stale ? "#8a91a0" : "#2f6fed"}">${t.key === "TXT" ? "TX" : t.id}</div>`;
       const icon = L.divIcon({ html, className: "", iconSize: [30, 30], iconAnchor: [15, 15] });
-      const tip = `${t.label} · ${t.fix.lat.toFixed(6)}, ${t.fix.lon.toFixed(6)} · 定位于 ${ago(t.fix.time)}${t.fix.sim ? "（模拟）" : ""}`;
+      const tip = `${t.label} · ${t.fix.lat.toFixed(6)}, ${t.fix.lon.toFixed(6)} · fix ${ago(t.fix.time)}${t.fix.sim ? " (simulated)" : ""}`;
       let m = markers.get(t.key);
       if (!m) {
         m = L.marker([t.fix.lat, t.fix.lon], { icon }).addTo(map).on("click", () => { selected = t.key; render(); });
@@ -1300,7 +1300,7 @@ function drawMap() {
     g.fillStyle = "#fff"; g.beginPath(); g.arc(x, y, 11, 0, Math.PI * 2); g.fill();
     g.fillStyle = Date.now() - me.time > 60000 ? "#8a91a0" : "#0b7a4b"; g.beginPath(); g.arc(x, y, 8, 0, Math.PI * 2); g.fill();
     g.fillStyle = "#0b7a4b"; g.textAlign = "left"; g.textBaseline = "middle"; g.font = "bold 12px sans-serif";
-    g.fillText("我（老师）", x + 14, y);
+    g.fillText("Me (counselor)", x + 14, y);
   }
 }
 function ctrlConnected() { return !!(device && device.gatt && device.gatt.connected) || demoMode; }
@@ -1309,7 +1309,7 @@ function ctrlConnected() { return !!(device && device.gatt && device.gatt.connec
 // Tags report their fixes over LoRa -> C01 -> Bluetooth. The counselor's own position comes from the phone
 // running this page, so C01 needs no GPS module. A phone GPS works offline (first fix may take ~1 min outdoors).
 let me = null, meState = "off", meWatch = null, meErr = "", meMarker = null, meCircle = null, meLine = null, meCentered = false;
-const DIRS = ["北", "东北", "东", "东南", "南", "西南", "西", "西北"];
+const DIRS = ["north", "northeast", "east", "southeast", "south", "southwest", "west", "northwest"];
 function bearing(lat1, lon1, lat2, lon2) {
   const y = (lon2 - lon1) * Math.cos(((lat1 + lat2) / 2) * Math.PI / 180), x = lat2 - lat1;
   return (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
@@ -1318,8 +1318,8 @@ function fmtDist(m) { return m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toF
 function meDistText(t) {
   if (!me || !t || !t.fix) return "";
   const d = dist(me.lat, me.lon, t.fix.lat, t.fix.lon);
-  if (d < 5) return "就在你旁边";
-  return `离你 ${fmtDist(d)} · 在你的${DIRS[Math.round(bearing(me.lat, me.lon, t.fix.lat, t.fix.lon) / 45) % 8]}方向`;
+  if (d < 5) return "right next to you";
+  return `${fmtDist(d)} away · to your ${DIRS[Math.round(bearing(me.lat, me.lon, t.fix.lat, t.fix.lon) / 45) % 8]}`;
 }
 function startMe() {
   if (meWatch !== null) return;
@@ -1330,7 +1330,7 @@ function startMe() {
     const first = !me;
     me = { lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy, time: Date.now() };
     meState = "on"; meErr = "";
-    if (first) addLog({ dir: "info", text: `📍 我的位置：${me.lat.toFixed(6)}, ${me.lon.toFixed(6)} · ±${Math.round(me.acc)} m` });
+    if (first) addLog({ dir: "info", text: `📍 My location: ${me.lat.toFixed(6)}, ${me.lon.toFixed(6)} · ±${Math.round(me.acc)} m` });
     if (!meCentered && useLeaflet) {
       meCentered = true;
       const pts = [...tags.values()].filter((t) => t.fix).map((t) => [t.fix.lat, t.fix.lon]);
@@ -1367,7 +1367,7 @@ function drawMe() {
   if (!meMarker) {
     meCircle = L.circle([me.lat, me.lon], { radius: me.acc, color: "#0b7a4b", weight: 1, fillOpacity: .08, interactive: false }).addTo(map);
     meMarker = L.marker([me.lat, me.lon], { icon: L.divIcon({ html, className: "", iconSize: [22, 22], iconAnchor: [11, 11] }), zIndexOffset: -100 }).addTo(map);
-    meMarker.bindTooltip("我（老师）");
+    meMarker.bindTooltip("Me (counselor)");
     meMarker._bgHtml = html;
   } else {
     meMarker.setLatLng([me.lat, me.lon]);
@@ -1384,20 +1384,20 @@ function drawMe() {
 }
 function renderMe() {
   $("btnMe").classList.toggle("on", meWatch !== null);
-  $("btnMe").textContent = meWatch !== null ? "📍 我的位置 · 开" : "📍 我的位置";
+  $("btnMe").textContent = meWatch !== null ? "📍 My location · on" : "📍 My location";
   const box = $("meBox");
   const text = {
-    asking: "正在定位老师位置…（到室外，第一次可能要 1 分钟）",
-    searching: "还在找 GPS 信号…（到室外、离开高楼）",
-    denied: "没有位置权限：点地址栏左边的图标，允许「位置」后再点「📍 我的位置」",
-    unsupported: "这个浏览器不能定位",
-    insecure: "要用 https 或 localhost 打开网页才能定位",
+    asking: "Locating you… (go outside; the first fix can take a minute)",
+    searching: "Still searching for GPS… (go outside, away from tall buildings)",
+    denied: "No location permission: tap the icon left of the address bar, allow Location, then press “📍 My location”",
+    unsupported: "This browser cannot get a location",
+    insecure: "Open the page over https or localhost to use location",
   }[meState];
   if (meState === "off") { box.style.display = "none"; return; }
   box.style.display = "flex";
   $("btnCenterMe").style.display = me ? "" : "none";
   $("meText").textContent = me
-    ? `我的位置 ±${Math.round(me.acc)} m · ${ago(me.time)}${Date.now() - me.time > 60000 ? "（信号弱）" : ""}`
+    ? `My location ±${Math.round(me.acc)} m · ${ago(me.time)}${Date.now() - me.time > 60000 ? " (weak signal)" : ""}`
     : text;
 }
 function centerMe() {
@@ -1417,9 +1417,9 @@ async function updateTileCount() {
   } catch {}
 }
 function renderMapNote() {
-  const base = useLeaflet ? "底图 OpenStreetMap" : "底图没加载，只画相对位置";
-  const net = navigator.onLine ? "在线" : "离线";
-  const cached = tileCount ? ` · 已存 ${tileCount} 张底图` : "";
+  const base = useLeaflet ? "Map tiles: OpenStreetMap" : "Map tiles not loaded; showing relative positions only";
+  const net = navigator.onLine ? "online" : "offline";
+  const cached = tileCount ? ` · ${tileCount} tiles cached` : "";
   $("mapNote").textContent = `${base} · ${net}${cached}`;
 }
 
@@ -1439,15 +1439,15 @@ async function keepAwake(on) {
 // ---------- Render ----------
 function renderWifi() {
   $("btnWifi").disabled = !ctrlChar || !synced || !!(wifiWin && (wifiWin.phase === "sending" || wifiWin.phase === "waiting"));
-  let wt = "在营地按一下：C01 和标签打开 Wi-Fi，上传诊断、检查 Memfault 更新，到时自动关。";
-  if (!ctrlChar && !(wifiWin && wifiWin.phase === "done")) wt = "连接 C01 后才能切换到基地 OTA 模式。";
+  let wt = "Press at base: C01 and the tags turn on Wi-Fi, upload diagnostics and check Memfault for updates, then turn it off automatically.";
+  if (!ctrlChar && !(wifiWin && wifiWin.phase === "done")) wt = "Connect C01 to switch to base OTA mode.";
   if (wifiWin) {
-    const list = [...wifiWin.results].map(([k, v]) => `${k}：${WIFI_RESULT_NAMES[v] || v}`).join(" · ");
-    wt = { sending: "发送中…", waiting: "等 C01 和标签确认… " + list,
-           done: `已开启到 ${wifiWin.until ? clock(new Date(wifiWin.until)) : ""} · ${list}`,
-           rejected: "C01 固件不支持 Wi-Fi 窗口（需要 1.6.22 或更新）",
-           noreply: "C01 没有回应（固件可能还是旧版本）",
-           writefail: "没送到 C01：" + (wifiWin.err || "") }[wifiWin.phase] || wt;
+    const list = [...wifiWin.results].map(([k, v]) => `${k}: ${WIFI_RESULT_NAMES[v] || v}`).join(" · ");
+    wt = { sending: "Sending…", waiting: "Waiting for C01 and tags… " + list,
+           done: `On until ${wifiWin.until ? clock(new Date(wifiWin.until)) : ""} · ${list}`,
+           rejected: "C01 firmware has no Wi-Fi window (needs 1.6.22 or later)",
+           noreply: "No reply from C01 (old firmware?)",
+           writefail: "Not delivered to C01: " + (wifiWin.err || "") }[wifiWin.phase] || wt;
   }
   $("wifiText").textContent = wt;
 }
@@ -1458,16 +1458,16 @@ function render() {
   const list = [...tags.values()].filter((t) => DISPLAYED.includes(t.id) || t.fix || t.status !== "notseen" || t.alarm);
   $("tags").innerHTML = list.map((t) => {
     const badge = t.key === "TXT" ? "" :
-      `<span class="badge b-${t.status}">${t.status === "online" ? "在线" : t.status === "missing" ? "心跳失联" : t.status === "other" ? "状态 " + t.rawState : t.status === "maint" ? "维护中" : "尚未出现"}</span>`;
-    const sos = t.alarm ? `<span class="badge b-sos">${t.alarm === "fall" ? "摔倒" : "SOS"}</span>` : "";
+      `<span class="badge b-${t.status}">${t.status === "online" ? "Online" : t.status === "missing" ? "Missing" : t.status === "other" ? "State " + t.rawState : t.status === "maint" ? "Maintenance" : "Not seen"}</span>`;
+    const sos = t.alarm ? `<span class="badge b-sos">${t.alarm === "fall" ? "FALL" : "SOS"}</span>` : "";
     const lora = t.status === "missing" && t.lora !== undefined
-      ? ["（正在用 LoRa 联系…）", "（LoRa 还能联系上）", "（LoRa 也联系不上）"][t.lora] || "" : "";
+      ? [" (contacting over LoRa…)", " (reachable over LoRa)", " (not reachable over LoRa either)"][t.lora] || "" : "";
     const missPos = t.status === "missing" && t.posStatus && t.posStatus.source === 3
-      ? `<div>失联后定位：${POS_STATUS_NAMES[t.posStatus.status] || t.posStatus.status}</div>` : "";
-    const hb = t.key === "TXT" ? "" : `<div>${t.hb ? "上次心跳 " + ago(t.hb) : "还没有心跳"}${lora}</div>`;
+      ? `<div>Position after missing: ${POS_STATUS_NAMES[t.posStatus.status] || t.posStatus.status}</div>` : "";
+    const hb = t.key === "TXT" ? "" : `<div>${t.hb ? "Last heartbeat " + ago(t.hb) : "No heartbeat yet"}${lora}</div>`;
     const loc = t.fix
-      ? `<div>📍 ${t.fix.lat.toFixed(6)}, ${t.fix.lon.toFixed(6)} · ${ago(t.fix.time)}${t.fix.sim ? " · 模拟坐标" : ""}${t.searching ? " · GPS 搜星中" : ""}</div>`
-      : `<div>暂无定位${t.searching ? " · GPS 搜星中" : ""}</div>`;
+      ? `<div>📍 ${t.fix.lat.toFixed(6)}, ${t.fix.lon.toFixed(6)} · ${ago(t.fix.time)}${t.fix.sim ? " · simulated position" : ""}${t.searching ? " · GPS searching" : ""}</div>`
+      : `<div>No fix yet${t.searching ? " · GPS searching" : ""}</div>`;
     const near = me && t.fix ? `<div class="me">🧭 ${meDistText(t)}</div>` : "";
     return `<div class="tag ${selected === t.key ? "sel" : ""}" data-key="${t.key}">
       <div><div class="name">${t.label}</div><div class="lines">${hb}${loc}${near}${missPos}${rollCallLine(t.key)}</div></div>${badge}${sos}</div>`;
@@ -1482,19 +1482,19 @@ function render() {
   // Roll call
   $("btnRollCall").disabled = !ctrlChar || !synced || !!(rollCall && rollCall.phase === "sending");
   let rt;
-  if (!ctrlChar) rt = "连接 C01（需要 Control characteristic）后才能点名。";
-  else if (!synced) rt = "等 C01 同步完成（SYNC_DONE）后才能点名。";
-  else if (!rollCall) rt = "点一下：C01 向每个已登记的标签要一次位置，回报的 GPS 会更新到地图上。";
+  if (!ctrlChar) rt = "Connect C01 (needs the Control characteristic) to start a roll call.";
+  else if (!synced) rt = "Wait for C01 to finish syncing (SYNC_DONE) before a roll call.";
+  else if (!rollCall) rt = "Press to ask every enrolled tag for its position; replies update the map.";
   else {
     const rc = rollCall, got = rc.expected.filter((k) => rc.replies.has(k));
-    const ack = rc.ack ? ` · C01：${rc.ack}` : "";
-    if (rc.phase === "writefail") rt = "点名没送到 C01：" + rc.err;
-    else if (rc.phase === "rejected") rt = "C01 拒绝了这次点名" + ack;
-    else if (rc.phase === "sending") rt = "点名发送中…";
-    else if (rc.phase === "waiting") rt = `点名中…（req ${rc.req}）已回复 ${got.length}/${rc.expected.length}${ack}`;
+    const ack = rc.ack ? ` · C01: ${rc.ack}` : "";
+    if (rc.phase === "writefail") rt = "Roll call not delivered to C01: " + rc.err;
+    else if (rc.phase === "rejected") rt = "C01 rejected the roll call" + ack;
+    else if (rc.phase === "sending") rt = "Sending roll call…";
+    else if (rc.phase === "waiting") rt = `Roll call… (req ${rc.req}) replied ${got.length}/${rc.expected.length}${ack}`;
     else {
       const missing = rc.expected.filter((k) => !rc.replies.has(k));
-      rt = (missing.length ? `点名结束：${missing.join("、")} 没回复` : `✅ 点名完成：${got.join("、")} 都回复了`) +
+      rt = (missing.length ? `Roll call done: no reply from ${missing.join(", ")}` : `✅ Roll call complete: ${got.join(", ")} all replied`) +
            ` · ${clock(new Date(rc.sentAt))} · req ${rc.req}${ack}`;
     }
   }
@@ -1504,33 +1504,33 @@ function render() {
   const t = selected && tags.get(selected);
   const canGather = !!ctrlChar && synced && t && t.id && t.status !== "notseen" && !(gather && gather.pending);
   $("btnGather").disabled = !canGather;
-  $("btnGather").textContent = t && t.id ? "集合 " + t.key : "集合";
+  $("btnGather").textContent = t && t.id ? "Gather " + t.key : "Gather";
   let gt = "";
-  if (gather && gather.pending && t && gather.tag !== t.key) gt = `正在等待 ${gather.tag} 的结果…`;
+  if (gather && gather.pending && t && gather.tag !== t.key) gt = `Waiting for the result from ${gather.tag}…`;
   else if (gather && t && gather.tag === t.key) {
-    gt = { sending: "发送中…", queued: "发送中…（C01 已排队）",
-           started: "✅ 短振已启动 · " + (gather.at ? clock(new Date(gather.at)) : ""),
-           noack: "未收到确认：标签没有通过 LoRa 回 ACK", rejected: "C01 拒绝（标签未出现或无线忙）",
-           writefail: "未送达 C01：" + (gather.err || "") }[gather.phase];
-  } else if (!ctrlChar) gt = "连接 C01（需要 Control characteristic）后才能集合。";
-  else if (!t) gt = "先在上面选一个标签。";
-  else if (t.status === "notseen") gt = t.key + " 尚未出现。";
+    gt = { sending: "Sending…", queued: "Sending… (queued on C01)",
+           started: "✅ Short vibration started · " + (gather.at ? clock(new Date(gather.at)) : ""),
+           noack: "No confirmation: the tag sent no LoRa ACK", rejected: "C01 rejected (tag not seen or radio busy)",
+           writefail: "Not delivered to C01: " + (gather.err || "") }[gather.phase];
+  } else if (!ctrlChar) gt = "Connect C01 (needs the Control characteristic) to gather.";
+  else if (!t) gt = "Select a tag above first.";
+  else if (t.status === "notseen") gt = t.key + " has not been seen yet.";
   $("gatherText").textContent = gt;
 
   // Alerts + SOS bar
   $("alerts").innerHTML = alerts.length
     ? alerts.map((x) => {
         const a = x.alarmId ? alarms.find((y) => y.id === x.alarmId) : null;
-        let tail = x.seen ? " · 已处理" : "";
-        if (a && a.remote === "seen") tail += " · C01：已查看";
-        if (a && a.remote === "resolving") tail += " · 正在通知 C01 已解决…";
-        if (a && a.remote === "resolved") tail += " · C01：已解决";
+        let tail = x.seen ? " · handled" : "";
+        if (a && a.remote === "seen") tail += " · C01: seen";
+        if (a && a.remote === "resolving") tail += " · telling C01 it is resolved…";
+        if (a && a.remote === "resolved") tail += " · C01: resolved";
         const btn = a && a.eventId && !a.sim && a.remote !== "resolved"
-          ? ` <button class="mini" data-resolve="${a.id}">已解决</button>` : "";
-        const color = x.kind === "SOS" || x.kind.startsWith("摔倒") ? "#d93025" : x.kind === "恢复" ? "#1f9d55" : "#e07b00";
+          ? ` <button class="mini" data-resolve="${a.id}">Resolved</button>` : "";
+        const color = x.kind === "SOS" || x.kind.startsWith("Fall") ? "#d93025" : x.kind === "Recovered" ? "#1f9d55" : "#e07b00";
         return `<div class="row"><b style="color:${color}">${x.kind}</b> · ${x.label} · ${clock(new Date(x.time))}${tail}${btn}</div>`;
       }).join("")
-    : `<div class="empty">暂无告警</div>`;
+    : `<div class="empty">No alerts</div>`;
 
   renderAlarm();
   renderMe();
@@ -1550,12 +1550,12 @@ function addLog(e) {
 function drawLog() {
   const onlyGps = $("onlyGps").checked, hideSnap = $("hideSnap").checked;
   const rows = logRows.filter((r) => (!onlyGps || r.gps) && (!hideSnap || !r.snap));
-  $("logCount").textContent = `共 ${logRows.length} 条`;
+  $("logCount").textContent = `${logRows.length} entries`;
   $("log").innerHTML = rows.length ? rows.slice(0, 300).map((r) => {
-    const dir = r.dir === "in" ? "⬇ C01 → 电脑" : r.dir === "out" ? "⬆ 电脑 → C01" : "ℹ";
+    const dir = r.dir === "in" ? "⬇ C01 → page" : r.dir === "out" ? "⬆ page → C01" : "ℹ";
     return `<div class="row"><div class="meta">${clock(r.time)} · ${dir}${r.src ? " · " + r.src : ""}</div>
       <div>${escapeHtml(r.text || "")}</div>${r.bytes ? `<div class="hex">${hex(r.bytes)}</div>` : ""}</div>`;
-  }).join("") : `<div class="empty">还没有数据</div>`;
+  }).join("") : `<div class="empty">No data yet</div>`;
 }
 function escapeHtml(s) { return s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
 
@@ -1564,7 +1564,7 @@ let demoMode = false;
 function fromHex(s) { return new Uint8Array(s.trim().split(/\s+/).map((x) => parseInt(x, 16))); }
 function runDemo() {
   demoMode = true;
-  setStatus("演示数据（没有连蓝牙）", "#2f6fed");
+  setStatus("Demo data (no Bluetooth)", "#2f6fed");
   const frames = [
     "01 01 01 01  00 00 00 00  00 00 00 00  20 03 00 00  04 03 02 01",
     "01 01 02 01  00 00 00 00  00 00 00 00  20 03 00 00  04 03 02 01",
@@ -1574,7 +1574,7 @@ function runDemo() {
     "01 01 01 02  05 00 00 00  00 00 00 00  EC 13 00 00  04 03 02 01",
     "01 02 02 00  06 00 00 00  00 00 00 00  FA 00 00 00  04 03 02 01",
   ];
-  frames.forEach((f, i) => setTimeout(() => handleBytes(fromHex(f), "演示"), 300 * i));
+  frames.forEach((f, i) => setTimeout(() => handleBytes(fromHex(f), "Demo"), 300 * i));
   // T01 gets a valid fix after a few seconds and walks around (TAG_POSITION frames built like C01 would).
   let step = 0;
   setTimeout(function walk() {
@@ -1583,14 +1583,14 @@ function runDemo() {
     const b = new Uint8Array(20), v = new DataView(b.buffer);
     b[0] = 1; b[1] = 5; b[2] = 1; b[3] = 1;
     v.setInt32(8, Math.round(lat * 1e7), true); v.setInt32(12, Math.round(lon * 1e7), true); v.setUint32(16, 0x01020304, true);
-    handleBytes(b, "演示");
+    handleBytes(b, "Demo");
     step++;
     setTimeout(walk, 2000);
   }, 4000);
   // T01 falls (Possible Fall, kind 6, event 8) once it has a position.
-  setTimeout(() => { if (demoMode) handleBytes(fromHex("01 06 01 00  08 00 00 00  00 00 00 00  C8 00 00 00  04 03 02 01"), "演示"); }, 7000);
+  setTimeout(() => { if (demoMode) handleBytes(fromHex("01 06 01 00  08 00 00 00  00 00 00 00  C8 00 00 00  04 03 02 01"), "Demo"); }, 7000);
   // A text GPS line, as a board might print over Nordic UART.
-  setTimeout(() => handleBytes(new TextEncoder().encode("$GPGGA,021500.00,3957.2840,N,07511.5150,W,1,07,1.2,20.0,M,,,,*47\r\n"), "演示 NUS"), 2500);
+  setTimeout(() => handleBytes(new TextEncoder().encode("$GPGGA,021500.00,3957.2840,N,07511.5150,W,1,07,1.2,20.0,M,,,,*47\r\n"), "Demo NUS"), 2500);
 }
 
 // ---------- Wire up ----------
@@ -1649,21 +1649,21 @@ $("onlyGps").onchange = drawLog; $("hideSnap").onchange = drawLog;
 $("btnClear").onclick = () => { logRows = []; drawLog(); };
 $("btnCopy").onclick = async () => {
   const text = logRows.slice().reverse().map((r) => `${clock(r.time)} ${r.dir} ${r.src || ""} ${r.text || ""}${r.bytes ? "\n    " + hex(r.bytes) : ""}`).join("\n");
-  try { await navigator.clipboard.writeText(text); $("btnCopy").textContent = "已复制"; } catch { $("btnCopy").textContent = "复制失败"; }
-  setTimeout(() => $("btnCopy").textContent = "复制日志", 1500);
+  try { await navigator.clipboard.writeText(text); $("btnCopy").textContent = "Copied"; } catch { $("btnCopy").textContent = "Copy failed"; }
+  setTimeout(() => $("btnCopy").textContent = "Copy log", 1500);
 };
 window.addEventListener("resize", () => drawMap());
-setInterval(render, 1000);   // refresh "x 秒前"
+setInterval(render, 1000);   // refresh "x s ago"
 if (!window.isSecureContext) {
-  warn("这个网址不是 https，Chrome 不让网页用蓝牙和定位。手机请打开 <b>https</b> 网址；电脑请用 <b>http://localhost:8001/</b>。");
+  warn("This address is not https, so Chrome blocks Bluetooth and location. On a phone open the <b>https</b> address; on a computer use <b>http://localhost:8001/</b>.");
 } else if (!navigator.bluetooth) {
-  warn("这个浏览器现在不能用蓝牙。手机请用<b>安卓 Chrome</b>（iPhone 不支持），电脑请用 <b>Google Chrome</b>。");
+  warn("Bluetooth is not available in this browser. On a phone use <b>Chrome on Android</b> (iPhone is not supported); on a computer use <b>Google Chrome</b>.");
 }
 if ("serviceWorker" in navigator && window.isSecureContext && location.protocol.startsWith("http")) {
   navigator.serviceWorker.register("sw.js").then(() => {
-    addLog({ dir: "info", text: "离线缓存已开启：网页、地图库和看过的底图会存在这台设备上" });
+    addLog({ dir: "info", text: "Offline cache on: the page, the map library and viewed map tiles are stored on this device" });
     updateTileCount().then(render);
-  }).catch((e) => addLog({ dir: "info", text: "离线缓存没开启：" + e.message }));
+  }).catch((e) => addLog({ dir: "info", text: "Offline cache not enabled: " + e.message }));
   setInterval(() => updateTileCount(), 15000);
 }
 try {
@@ -1673,11 +1673,11 @@ try {
 } catch {}
 updateNotifyButton();
 $("webVer").textContent = WEB_VERSION;
-addLog({ dir: "info", text: "网页版本 " + WEB_VERSION });
+addLog({ dir: "info", text: "Web version " + WEB_VERSION });
 updateReconnectButton();
 if (navigator.bluetooth && navigator.bluetooth.getDevices) {
   navigator.bluetooth.getDevices().then((list) => {
-    if (list.length) addLog({ dir: "info", text: "这个浏览器之前选过：" + list.map((d) => d.name || d.id).join("、") + "（可以点「连接上次的 C01」）" });
+    if (list.length) addLog({ dir: "info", text: "This browser has chosen before: " + list.map((d) => d.name || d.id).join(", ") + " (you can press “Connect last C01”)" });
   }).catch(() => {});
 }
 render();
