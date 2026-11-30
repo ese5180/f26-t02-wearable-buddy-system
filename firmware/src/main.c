@@ -9,6 +9,7 @@
 #include "health.h"
 #include "fleet.h"
 #include "gnss.h"
+#include "haptics.h"
 #include "wifi_fleet.h"
 #include "imu.h"
 #include "liveness.h"
@@ -44,18 +45,26 @@ int main(void)
 	bg_imu_start();
 	bg_gnss_start();
 	bg_health_begin();
+	/* Arm supervision now rather than on each thread's first kick, so a thread
+	 * that blocks in its very first iteration is still caught. */
+	bg_live_kick(BG_LIVE_LORA);
+	if (IS_ENABLED(CONFIG_BUDDYGUARD_IMU)) {
+		bg_live_kick(BG_LIVE_IMU);
+	}
 	bg_live_start();
+	(void)bg_haptics_probe(); /* motor probed here, never from LoRa or work-queue context */
 	bg_wifi_start();
 	for (;;) {
 		int stalled = bg_live_stalled();
-		if (stalled >= 0) {
+		if (stalled >= 0 || bg_live_tripped()) {
 			/* A blocked LoRa/IMU thread or work queue: let the hardware WDT reset us. */
-			bg_live_trip(stalled);
+			bg_live_trip(stalled >= 0 ? stalled : BG_LIVE_LORA);
 			bg_health_cycle(false, false);
 			k_sleep(K_SECONDS(1));
 			continue;
 		}
 		bg_fleet_poll();
+		bg_haptics_poll();
 		bg_roster_poll();
 		bg_app_poll();
 		rc = bg_presence_tick();

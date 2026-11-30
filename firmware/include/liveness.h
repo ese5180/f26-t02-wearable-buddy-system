@@ -13,7 +13,8 @@ enum bg_live_id { BG_LIVE_LORA, BG_LIVE_IMU, BG_LIVE_SYSWQ, BG_LIVE_COUNT };
 void bg_live_start(void);             /* arms the system work queue probe */
 void bg_live_kick(enum bg_live_id id); /* first kick arms supervision of that thread */
 int bg_live_stalled(void);             /* stalled id, or -1 */
-void bg_live_trip(int id);             /* log once, save unsent alerts, mark reboot reason */
+void bg_live_trip(int id);             /* log, mark reboot reason, save unsent alerts, reboot */
+bool bg_live_tripped(void);            /* latched: main must never feed the watchdog again */
 int64_t bg_live_age_ms(enum bg_live_id id); /* -1 while not armed */
 int64_t bg_live_limit_ms(int id);
 const char *bg_live_name(int id);

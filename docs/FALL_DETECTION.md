@@ -45,13 +45,25 @@ those requires changing conversion/timing validation and retesting.
 | --- | --- |
 | History/warmup | 2000 ms of continuous valid samples |
 | Candidate | Total acceleration magnitude >= 2500 mg, including gravity |
-| Low-acceleration support | Magnitude < 600 mg continuously for >= 50 ms, contained within the preceding 1000 ms |
-| Rotation support | Angular speed magnitude > 150 degrees/s continuously for >= 50 ms, within -1000 to +500 ms around the impact |
+| Low-acceleration support | Magnitude < 800 mg continuously for >= 30 ms, contained within the preceding 1000 ms (1.6.26; was 600 mg / 50 ms) |
+| Rotation support | Angular speed magnitude > 150 degrees/s continuously for >= 30 ms, within -1000 to +500 ms around the impact |
 | Observation window | 3000 ms after the candidate |
 | Settling allowance | First 500 ms excluded from stillness confirmation |
-| Stillness | Acceleration magnitude 850–1150 mg inclusive AND angular speed < 20 degrees/s |
+| Stillness | Acceleration magnitude 750–1250 mg inclusive AND angular speed < 30 degrees/s (1.6.26; was 850–1150 mg, 20 degrees/s) |
 | Required stillness | Continuous 2000 ms immediately before the observation window ends |
 | Cooldown | 5000 ms after acceptance/rejection |
+
+**Why 1.6.26 changed four values.** The tag is worn on the wrist, where the arm
+moves and braces during a fall, so the signal rarely approaches true free fall. A
+wrist study on UMAFall used a 0.8 g free-fall threshold and judged post-impact
+activity between 0.85 g and 1.3 g (Sensors 2018, 18(5):1350); the same study found
+the smallest wrist impact among falls at 2.5 g, so the 2500 mg candidate stays.
+Replaying the 13 normal-profile bench captures of 2026-11-29 through this detector:
+the old rules accepted 3; the new ones accept 4; the remaining NOT_STILL cases
+moved again 2.4–3.0 s after impact (picked up before the decision), so a bench test
+must leave the tag alone for at least 4 s. These values are a literature-based
+starting point, not a validated tuning: replay FallAllD wrist data (±8 g, same
+range as the LSM6DSO setting) before relying on them.
 
 A possible fall requires **impact AND (low-acceleration OR rotation support) AND
 sustained stillness**. The decision is issued at the end of the observation

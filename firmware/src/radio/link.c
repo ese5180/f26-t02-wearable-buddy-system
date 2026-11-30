@@ -61,26 +61,34 @@ static atomic_t counters[COUNTER_COUNT];
 /* Alerts the user raised that have not finished an exchange yet (bit0 SOS, bit1
  * POSSIBLE_FALL). Repeats of a waiting alert are merged, so the urgent queue holds
  * at most one per type; the mask is saved if the MCU must reset and resent at boot. */
-static atomic_t alert_unsent, alerts_waiting[2], resend_at_boot;
+/* Guarded by alert_lock: callers run in the input thread, the fall-prompt queue,
+ * the shell and the LoRa thread, so check-and-update must be one step. */
+static struct k_spinlock alert_lock;
+static uint8_t alert_unsent, alerts_waiting[2];
+static atomic_t resend_at_boot;
 
 static unsigned alert_index(uint8_t type) { return type == BG_RADIO_SOS ? 0 : 1; }
 
 static void alert_finished(uint8_t type)
 {
 	unsigned i = alert_index(type);
-	if (atomic_get(&alerts_waiting[i]) == 0) {
-		atomic_clear_bit(&alert_unsent, i);
+	k_spinlock_key_t key = k_spin_lock(&alert_lock);
+	if (alerts_waiting[i] == 0) {
+		alert_unsent &= ~BIT(i);
 	}
+	k_spin_unlock(&alert_lock, key);
 }
 
 void bg_radio_save_unsent_alerts(void)
 {
-	uint8_t mask = (uint8_t)atomic_get(&alert_unsent);
-	int rc = 0;
+	k_spinlock_key_t key = k_spin_lock(&alert_lock);
+	uint8_t mask = alert_unsent;
+	k_spin_unlock(&alert_lock, key);
+	int rc = -ENOTSUP;
 #if defined(CONFIG_SETTINGS)
-	if (mask) {
-		rc = settings_save_one("bg_lora/unsent", &mask, sizeof(mask));
-	}
+	/* Also clear a stale key, so nothing old is resent on a later boot. */
+	rc = mask ? settings_save_one("bg_lora/unsent", &mask, sizeof(mask)) :
+		settings_delete("bg_lora/unsent");
 #endif
 	LOG_WRN("Unsent alerts before reset: mask=0x%02x saved_rc=%d", mask, rc);
 }
@@ -387,7 +395,11 @@ static void begin_request(const struct request *r, uint32_t now)
 {
 	uint8_t frame[BG_RADIO_FRAME_SIZE];
 	if (bg_radio_is_alert(r->type)) {
-		atomic_dec(&alerts_waiting[alert_index(r->type)]);
+		k_spinlock_key_t key = k_spin_lock(&alert_lock);
+		if (alerts_waiting[alert_index(r->type)]) {
+			--alerts_waiting[alert_index(r->type)];
+		}
+		k_spin_unlock(&alert_lock, key);
 	}
 	make_frame(frame, r->type, r->tag, ++next_sequence);
 	if (r->type == BG_RADIO_WIFI_WINDOW) {
@@ -516,8 +528,13 @@ static int enqueue_request(struct request req)
 	}
 	int rc = k_msgq_put(queue, &req, K_NO_WAIT);
 	if (rc) {
+		static int64_t last_warning = -5000;
 		atomic_inc(&counters[QUEUE_DROPS]);
-		LOG_WRN("Radio command queue full: type=%u tag=T%02u", req.type, req.tag);
+		if (k_uptime_get() - last_warning >= 5000) { /* counted always, logged at most every 5 s */
+			LOG_WRN("Radio command queue full: type=%u tag=T%02u drops=%ld", req.type, req.tag,
+				(long)atomic_get(&counters[QUEUE_DROPS]));
+			last_warning = k_uptime_get();
+		}
 	}
 	return rc;
 }
@@ -533,16 +550,23 @@ static int enqueue_alert(uint8_t type)
 		return -EINVAL;
 	}
 	unsigned i = alert_index(type);
-	atomic_set_bit(&alert_unsent, i);
-	if (atomic_get(&alerts_waiting[i]) > 0) {
+	k_spinlock_key_t key = k_spin_lock(&alert_lock);
+	alert_unsent |= BIT(i);
+	bool merged = alerts_waiting[i] > 0;
+	if (!merged) {
+		++alerts_waiting[i]; /* before the put, so the LoRa thread never sees it uncounted */
+	}
+	k_spin_unlock(&alert_lock, key);
+	if (merged) {
 		/* One waiting frame per type already carries this alert to C01. */
 		LOG_INF("Alert type=%u already waiting to send; merged", type);
 		return 0;
 	}
-	atomic_inc(&alerts_waiting[i]);
 	int rc = enqueue(type, CONFIG_BUDDYGUARD_TAG_ID, 0);
 	if (rc) {
-		atomic_dec(&alerts_waiting[i]);
+		key = k_spin_lock(&alert_lock);
+		--alerts_waiting[i];
+		k_spin_unlock(&alert_lock, key);
 	}
 	return rc;
 }

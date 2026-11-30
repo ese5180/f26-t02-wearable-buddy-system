@@ -16,6 +16,11 @@ static bool waiting;
 
 static void tick(struct k_work *work);
 static K_WORK_DELAYABLE_DEFINE(prompt, tick);
+/* Own queue, not the system work queue: the prompt drives the motor over I2C, and
+ * the SX1262 driver completes LoRa TX through the system work queue. */
+static K_THREAD_STACK_DEFINE(prompt_stack, 2048);
+static struct k_work_q prompt_queue;
+static bool queue_started;
 
 static void tick(struct k_work *work)
 {
@@ -25,7 +30,7 @@ static void tick(struct k_work *work)
 		int rc = bg_radio_possible_fall();
 		if (rc == -ENOMSG) {
 			/* Keep the expired event pending if the radio queue is temporarily full. */
-			k_work_reschedule(&prompt, K_MSEC(100));
+			k_work_reschedule_for_queue(&prompt_queue, &prompt, K_MSEC(100));
 		} else {
 			waiting = false;
 			LOG_INF("FALL confirm timeout: alert queue result=%d", rc);
@@ -36,7 +41,8 @@ static void tick(struct k_work *work)
 			LOG_WRN("FALL reminder vibration unavailable: %d", rc);
 		}
 		int64_t remaining = deadline_ms - k_uptime_get();
-		k_work_reschedule(&prompt, K_MSEC(CLAMP(remaining, 0, PULSE_INTERVAL_MS)));
+		k_work_reschedule_for_queue(&prompt_queue, &prompt,
+					    K_MSEC(CLAMP(remaining, 0, PULSE_INTERVAL_MS)));
 	}
 	k_mutex_unlock(&confirm_lock);
 }
@@ -51,9 +57,15 @@ int bg_fall_alert_start(void)
 		k_mutex_unlock(&confirm_lock);
 		return -EALREADY;
 	}
+	if (!queue_started) {
+		k_work_queue_init(&prompt_queue);
+		k_work_queue_start(&prompt_queue, prompt_stack, K_THREAD_STACK_SIZEOF(prompt_stack),
+				   K_PRIO_PREEMPT(7), NULL);
+		queue_started = true;
+	}
 	waiting = true;
 	deadline_ms = k_uptime_get() + CONFIRM_MS;
-	k_work_reschedule(&prompt, K_NO_WAIT);
+	k_work_reschedule_for_queue(&prompt_queue, &prompt, K_NO_WAIT);
 	k_mutex_unlock(&confirm_lock);
 	LOG_INF("FALL confirm started: press USER within %d ms", CONFIRM_MS);
 	return 0;

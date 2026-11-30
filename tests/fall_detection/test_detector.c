@@ -15,8 +15,16 @@ static enum bg_fall_decision feed(int a, int gyro)
 }
 static void run(unsigned ms, int a, int gyro)
 { for (unsigned i=0;i<ms;i+=10) { feed(a,gyro); } }
+/* Rule tests use fixed thresholds (the original 600 mg / 50 ms / 150 mg / 20 dps)
+ * so they test the logic, not whatever the tuned defaults are. */
+static struct bg_fall_config rules_config(void)
+{
+    struct bg_fall_config c = bg_fall_default_config();
+    c.low_mg = 600; c.cue_ms = 50; c.still_band_mg = 150; c.still_dps = 20;
+    return c;
+}
 static void init(void)
-{ struct bg_fall_config c=bg_fall_default_config(); bg_fall_init(&d,&c); t=0; run(2100,1000,0); }
+{ struct bg_fall_config c=rules_config(); bg_fall_init(&d,&c); t=0; run(2100,1000,0); }
 static void test_rules(void)
 {
     init(); run(60000,1000,0); assert(!d.candidates);
@@ -87,6 +95,25 @@ static void test_cue_window(void)
     run(3100,1000,0);
     assert(d.accepted == 1 && d.result.rotation_cue);
 }
+static void test_tuned_defaults(void)
+{
+    /* 1.6.26 wrist defaults: 0.8 g / 30 ms cue, +/-250 mg and 30 dps stillness. */
+    struct bg_fall_config c = bg_fall_default_config();
+    assert(c.impact_mg == 2500 && c.low_mg == 800 && c.cue_ms == 30 &&
+           c.still_band_mg == 250 && c.still_dps == 30 && c.require_cue);
+    /* A 0.7 g dip for 40 ms (missed by the old rules) now supports the impact. */
+    bg_fall_init(&d,&c); t=0; run(2100,1000,0);
+    run(40,700,0); feed(3000,0); run(3100,1000,0);
+    assert(d.accepted==1 && d.result.low_cue);
+    /* Lying still with small hand tremor (+200 mg, 25 dps) still counts as still. */
+    bg_fall_init(&d,&c); t=0; run(2100,1000,0);
+    run(40,700,0); feed(3000,0); run(3100,1200,436);
+    assert(d.accepted==1);
+    /* A bare slap with no dip and no rotation is still rejected. */
+    bg_fall_init(&d,&c); t=0; run(2100,1000,0);
+    feed(5000,0); run(3100,1000,0);
+    assert(d.result.decision==BG_FALL_NO_CUE);
+}
 static void test_bench_profile(void)
 {
     /* Desk test profile: a light 1.2 g tap, no cue, still for 1 s -> accepted at +2 s. */
@@ -137,4 +164,4 @@ static void test_fifo(void)
     bg_fifo_decoder_init(&f,0); word(w,2,0,0); assert(bg_fifo_decode(&f,w,&s)==0);
     word(w,1,1,0); assert(bg_fifo_decode(&f,w,&s)<0); /* incomplete pair */
 }
-int main(void) {test_rules();test_cue_window();test_bench_profile();test_fifo();puts("detector and FIFO decoding: PASS");}
+int main(void) {test_rules();test_cue_window();test_tuned_defaults();test_bench_profile();test_fifo();puts("detector and FIFO decoding: PASS");}

@@ -3,7 +3,9 @@
  * 在主循环硬件看门狗之上监控关键线程是否还在推进。 */
 #include <zephyr/kernel.h>
 #include <zephyr/logging/log.h>
+#include <zephyr/logging/log_ctrl.h>
 #include <zephyr/sys/atomic.h>
+#include <zephyr/sys/reboot.h>
 #include "liveness.h"
 #include "radio_link.h"
 #if defined(CONFIG_BUDDYGUARD_FLEET)
@@ -35,14 +37,17 @@ int64_t bg_live_age_ms(enum bg_live_id id)
 	if (!atomic_test_bit(&armed, id)) {
 		return -1;
 	}
-	return (uint32_t)((uint32_t)k_uptime_get() - (uint32_t)atomic_get(&last_kick_ms[id]));
+	/* Signed difference: a kick landing between the two reads must not wrap
+	 * into a 49-day "stall". */
+	int32_t age = (int32_t)((uint32_t)k_uptime_get() - (uint32_t)atomic_get(&last_kick_ms[id]));
+	return age < 0 ? 0 : age;
 }
 
 int64_t bg_live_limit_ms(int id)
 {
-	/* The shared work queue gets twice the margin: a slow item there is more
+	/* The shared work queue gets four times the margin: a slow item there is more
 	 * likely to be legitimate than a stopped LoRa or IMU loop. */
-	return CONFIG_BUDDYGUARD_STALL_SECONDS * 1000LL * (id == BG_LIVE_SYSWQ ? 2 : 1);
+	return CONFIG_BUDDYGUARD_STALL_SECONDS * 1000LL * (id == BG_LIVE_SYSWQ ? 4 : 1);
 }
 
 int bg_live_stalled(void)
@@ -55,18 +60,28 @@ int bg_live_stalled(void)
 	return -1;
 }
 
+bool bg_live_tripped(void)
+{
+	return tripped;
+}
+
 void bg_live_trip(int id)
 {
+	/* Terminal: once tripped the main loop never feeds the watchdog again, and we
+	 * reboot right away, so a thread that wakes up later cannot cancel the reset
+	 * and leave a saved alert behind to be resent on some unrelated boot. */
 	if (tripped) {
 		return;
 	}
 	tripped = true;
-	LOG_ERR("STALL: %s thread made no progress for %lld ms; stopping watchdog feed, MCU resets in <= 8 s",
+	LOG_ERR("STALL: %s thread made no progress for %lld ms; rebooting (watchdog is the backstop)",
 		bg_live_name(id), bg_live_age_ms(id));
-	bg_radio_save_unsent_alerts();
 #if defined(CONFIG_BUDDYGUARD_FLEET)
 	MEMFAULT_REBOOT_MARK_RESET_IMMINENT(kMfltRebootReason_SoftwareWatchdog);
 #endif
+	bg_radio_save_unsent_alerts();
+	LOG_PANIC();
+	sys_reboot(SYS_REBOOT_COLD);
 }
 
 void bg_live_hang_lora(void)
@@ -91,5 +106,7 @@ static void syswq_probe(struct k_work *work)
 
 void bg_live_start(void)
 {
+	/* Armed now, so a work queue that is already stuck is still supervised. */
+	bg_live_kick(BG_LIVE_SYSWQ);
 	k_work_schedule(&probe, K_NO_WAIT);
 }

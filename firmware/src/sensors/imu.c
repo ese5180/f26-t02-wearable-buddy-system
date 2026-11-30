@@ -294,13 +294,25 @@ static void worker(void *a, void *b, void *c)
 		if (atomic_cas(&profile_changed, 1, 0)) {
 			config = active_config();
 			bg_fall_init(&detector, &config);
-			LOG_INF("Fall profile %s: impact>=%umg cue=%s still>=%ums decide at +%ums",
-				config.require_cue ? "normal" : "TEST", config.impact_mg,
-				config.require_cue ? "required" : "not required", config.still_ms, config.post_ms);
+			if (config.require_cue) {
+				LOG_INF("Fall profile normal: impact>=%umg cue>=%ums still>=%ums decide at +%ums",
+					config.impact_mg, config.cue_ms, config.still_ms, config.post_ms);
+			} else {
+				LOG_WRN("Fall profile TEST (desk demo, not for wearing): impact>=%umg, no cue, "
+					"still>=%ums; 'bg fall test off' to restore", config.impact_mg, config.still_ms);
+			}
 		}
 		if (!sensor) {
 			sensor = probe(&sample);
 			if (!sensor) {
+				/* A stuck SDA also hides the IMU at boot: recover the bus here
+				 * too, not only after a successful probe. */
+				if (k_uptime_get() - last_recovery >= 10000 &&
+				    i2c_is_ready_dt(&candidates[0].bus)) {
+					int recovery = i2c_recover_bus(candidates[0].bus.bus);
+					LOG_WRN("IMU not found; I2C bus recovery rc=%d", recovery);
+					last_recovery = k_uptime_get();
+				}
 				publish(&sample);
 				k_sleep(K_SECONDS(2));
 				continue;

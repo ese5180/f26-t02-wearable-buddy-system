@@ -22,7 +22,9 @@ static struct bg_haptics_info info = {.i2c_rc = -ENODEV, .init_rc = 1};
 enum { REG_STATUS = 0x00, REG_MODE = 0x01, REG_LIBRARY = 0x03, REG_SEQ1 = 0x04, REG_SEQ2 = 0x05,
 	REG_GO = 0x0c, REG_RATED = 0x16, REG_CLAMP = 0x17, REG_FEEDBACK = 0x1a, REG_CONTROL3 = 0x1d };
 
-static bool known_chip(uint8_t id) { return id == 3 || id == 4 || id == 6 || id == 7; }
+/* Only DRV2605 (3) and DRV2605L (7) carry the ROM effect library the direct path
+ * uses; DRV2604/DRV2604L (4/6) are RAM-only and are reported, not driven. */
+static bool known_chip(uint8_t id) { return id == 3 || id == 7; }
 
 /* Caller holds playback_lock. */
 static void probe_locked(void)
@@ -37,8 +39,10 @@ static void probe_locked(void)
 			motor_i2c.addr, info.i2c_rc);
 		return;
 	}
+	/* The Zephyr driver initializes at boot as before; a failed boot init cannot be
+	 * retried (device_init then returns -EALREADY), hence the direct fallback. */
 	if (info.init_rc == 1) {
-		info.init_rc = device_init(motor);
+		info.init_rc = device_is_ready(motor) ? 0 : -ENODEV;
 	}
 	if (device_is_ready(motor)) {
 		info.path = BG_HAPTICS_ZEPHYR;
@@ -84,12 +88,13 @@ static int play_zephyr(void)
 
 int bg_haptics_play(void)
 {
+	/* Never probes: callers include the LoRa thread (GATHER) and the fall prompt,
+	 * which must not wait on I2C timeouts. bg_haptics_poll() probes from main. */
 	k_mutex_lock(&playback_lock, K_FOREVER);
 	int rc = -EBUSY;
 	int64_t now = k_uptime_get();
-	if (info.path == BG_HAPTICS_NONE && now >= next_probe_ms) {
-		probe_locked();
-		next_probe_ms = now + 5000; /* at most one probe per 5 s while it is absent */
+	if (info.path == BG_HAPTICS_NONE && info.probes == 0 && device_is_ready(motor)) {
+		info.path = BG_HAPTICS_ZEPHYR; /* before the first probe: same as 1.6.24 */
 	}
 	if (info.path == BG_HAPTICS_NONE) {
 		rc = -ENODEV;
@@ -105,12 +110,24 @@ int bg_haptics_play(void)
 	return rc;
 }
 
+void bg_haptics_poll(void)
+{
+	/* Main thread only: while the motor is missing, look for it every 30 s. */
+	if (info.path != BG_HAPTICS_NONE || k_uptime_get() < next_probe_ms) {
+		return;
+	}
+	k_mutex_lock(&playback_lock, K_FOREVER);
+	probe_locked();
+	next_probe_ms = k_uptime_get() + 30000;
+	k_mutex_unlock(&playback_lock);
+}
+
 struct bg_haptics_info bg_haptics_probe(void)
 {
 	k_mutex_lock(&playback_lock, K_FOREVER);
 	if (info.path == BG_HAPTICS_NONE) {
 		probe_locked();
-		next_probe_ms = k_uptime_get() + 5000;
+		next_probe_ms = k_uptime_get() + 30000;
 	} else {
 		uint8_t status = 0;
 		info.i2c_rc = i2c_reg_read_byte_dt(&motor_i2c, REG_STATUS, &status);
@@ -130,4 +147,6 @@ struct bg_haptics_info bg_haptics_probe(void)
 {
 	return (struct bg_haptics_info){.i2c_rc = -ENOTSUP, .init_rc = -ENOTSUP};
 }
+
+void bg_haptics_poll(void) {}
 #endif

@@ -91,13 +91,13 @@ config BUDDYGUARD_FALL_LOW_MG
 	int "Low acceleration cue (mg)"
 	depends on BUDDYGUARD_IMU
 	range 100 900
-	default 600
+	default 800
 
 config BUDDYGUARD_FALL_CUE_MS
 	int "Continuous supporting cue duration (ms)"
 	depends on BUDDYGUARD_IMU
 	range 20 500
-	default 50
+	default 30
 
 config BUDDYGUARD_FALL_ROTATION_DPS
 	int "Rotation cue angular speed (degrees/s)"
@@ -121,13 +121,13 @@ config BUDDYGUARD_FALL_STILL_BAND_MG
 	int "Inactivity band around 1 g (mg)"
 	depends on BUDDYGUARD_IMU
 	range 50 400
-	default 150
+	default 250
 
 config BUDDYGUARD_FALL_STILL_DPS
 	int "Inactivity angular speed ceiling (degrees/s)"
 	depends on BUDDYGUARD_IMU
 	range 5 100
-	default 20
+	default 30
 
 config BUDDYGUARD_FALL_COOLDOWN_MS
 	int "Cooldown after decision (ms)"
@@ -170,12 +170,14 @@ config BUDDYGUARD_CONFIRM_AFTER_SECONDS
 config BUDDYGUARD_STALL_SECONDS
 	int "Reset the MCU when a supervised thread stalls this long"
 	range 10 300
-	default 30
+	default 15
 	help
-	  The LoRa worker, the IMU worker and the system work queue report progress
-	  every loop. If one of them has not reported for this many seconds, the
-	  main loop stops feeding the hardware watchdog (8 s), so the MCU resets by
-	  itself. Unsent SOS / possible-fall alerts are saved and resent after boot.
+	  The LoRa worker and the IMU worker report progress every loop (at most
+	  about 1 s and 2 s apart); the system work queue gets four times this
+	  limit. If one of them has not reported in time, the main loop saves
+	  unsent SOS / possible-fall alerts, reboots, and never feeds the 8 s
+	  hardware watchdog again, so the MCU resets by itself. Saved alerts are
+	  resent after boot.
 
 config BUDDYGUARD_MAINTENANCE_SECONDS
 	int "Initial laboratory BLE maintenance window"

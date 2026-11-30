@@ -160,10 +160,11 @@ static int cmd_bg(const struct shell *shell, size_t argc, char **argv)
 	}
 	if (!strcmp(argv[1], "status") && argc == 2) {
 		struct bg_presence_status s = bg_presence_status();
-		shell_print(shell, "version=%s role=%s tag=%u sequence=%u connected=%ld maintenance=%u confirmed=%u",
+		shell_print(shell, "version=%s role=%s tag=%u sequence=%u connected=%ld maintenance=%u confirmed=%u fall_profile=%s",
 			APP_VERSION_STRING, IS_ENABLED(CONFIG_BUDDYGUARD_COUNSELOR) ? "COUNSELOR" : "TAG",
 			CONFIG_BUDDYGUARD_TAG_ID, s.sequence,
-			(long)s.connected, s.maintenance, boot_is_img_confirmed());
+			(long)s.connected, s.maintenance, boot_is_img_confirmed(),
+			bg_imu_fall_test_on() ? "TEST" : "normal");
 		return 0;
 	}
 	if (!strcmp(argv[1], "maintenance") && argc == 3) {
