@@ -21,7 +21,7 @@
 #if defined(CONFIG_BUDDYGUARD_FLEET)
 #include "memfault/core/reboot_tracking.h"
 #endif
-static void fall_config_print(const struct shell *shell)
+static void bg_console_fall_config_print(const struct shell *shell)
 {
     struct bg_fall_config c = bg_imu_fall_config();
     shell_print(shell, "# config pre_ms=%u post_ms=%u impact_mg=%u low_mg=%u cue_ms=%u rotation_dps=%u settling_ms=%u still_ms=%u still_band_mg=%u still_dps=%u cooldown_ms=%u require_cue=%u test=%u",
@@ -30,7 +30,7 @@ static void fall_config_print(const struct shell *shell)
         (unsigned)c.require_cue, (unsigned)bg_imu_fall_test_on());
 }
 
-static int fall_command(const struct shell *shell, size_t argc, char **argv)
+static int bg_console_fall_command(const struct shell *shell, size_t argc, char **argv)
 {
     if (argc >= 3 && !strcmp(argv[2], "test")) {
         /* bg fall test | bg fall test on [impact_mg] | bg fall test off */
@@ -66,7 +66,7 @@ static int fall_command(const struct shell *shell, size_t argc, char **argv)
         struct bg_fall_result result;
         int rc = bg_imu_capture_begin(&samples, &count, &result);
         if (rc) { shell_error(shell, "No available capture: %d", rc); return rc; }
-        fall_config_print(shell);
+        bg_console_fall_config_print(shell);
         shell_print(shell, "# capture samples=%u decision=%s impact_ms=%llu restarts=%u", count,
                     bg_fall_decision_name(result.decision), (unsigned long long)result.impact_ms,
                     (unsigned)result.reanchors);
@@ -93,13 +93,13 @@ static int fall_command(const struct shell *shell, size_t argc, char **argv)
         s.fall_result.low_cue, s.fall_result.rotation_cue, s.fall_result.still_ms);
     shell_print(shell, "fall confirmation_pending=%u profile=%s", bg_fall_alert_pending(),
         bg_imu_fall_test_on() ? "test" : "normal");
-    fall_config_print(shell);
+    bg_console_fall_config_print(shell);
     return 0;
 }
 
-static int cmd_bg(const struct shell *shell, size_t argc, char **argv)
+static int bg_console_command(const struct shell *shell, size_t argc, char **argv)
 {
-	if (!strcmp(argv[1], "fall")) { return fall_command(shell, argc, argv); }
+	if (!strcmp(argv[1], "fall")) { return bg_console_fall_command(shell, argc, argv); }
 	if (!strcmp(argv[1], "radio") && argc == 2) {
 		struct bg_radio_stats s = bg_radio_get_stats();
 		shell_print(shell, "radio tx_attempts=%u completed=%u exhausted=%u rx=%u interleaved=%u duplicates=%u queries=%u replies=%u queue_drops=%u",
@@ -239,4 +239,4 @@ static int cmd_bg(const struct shell *shell, size_t argc, char **argv)
 	return -EINVAL;
 }
 
-SHELL_CMD_ARG_REGISTER(bg, NULL, "BuddyGuard laboratory controls", cmd_bg, 2, 3);
+SHELL_CMD_ARG_REGISTER(bg, NULL, "BuddyGuard laboratory controls", bg_console_command, 2, 3);

@@ -65,7 +65,7 @@ struct bg_fall_config bg_fall_test_config(void)
 	};
 }
 
-static uint32_t magnitude(const int16_t v[3])
+static uint32_t bg_fall_vector_magnitude(const int16_t v[3])
 {
 	uint64_t n = 0;
 	for (unsigned i = 0; i < 3; ++i) { n += (int64_t)v[i] * v[i]; }
@@ -107,7 +107,7 @@ void bg_fall_suspend(struct bg_fall_detector *d)
 }
 
 /* A cue is a continuous run, never a sum of disconnected single samples. */
-static void update_cue(struct bg_fall_cue *cue, bool condition, uint64_t now,
+static void bg_fall_update_cue(struct bg_fall_cue *cue, bool condition, uint64_t now,
 		       uint32_t duration)
 {
 	if (!condition) {
@@ -126,7 +126,7 @@ static void update_cue(struct bg_fall_cue *cue, bool condition, uint64_t now,
 
 /* The whole qualifying duration must fit in the second before impact.
  * Post-impact rotation is checked only through impact + 500 ms by the caller. */
-static bool cue_supports_impact(const struct bg_fall_cue *cue, uint64_t impact_ms,
+static bool bg_fall_cue_supports_impact(const struct bg_fall_cue *cue, uint64_t impact_ms,
 			       uint32_t duration)
 {
 	return cue->valid && cue->end_ms + CUE_BEFORE_MS >= impact_ms + duration;
@@ -146,10 +146,10 @@ enum bg_fall_decision bg_fall_update(struct bg_fall_detector *d, const struct bg
 		d->initialized = true;
 	}
 	d->last_ms = t;
-	uint32_t a = magnitude(s->accel_mg);
-	uint32_t g = (uint32_t)((uint64_t)magnitude(s->gyro_mrad_s) * 180000 / 3141593);
-	update_cue(&d->low, a < c->low_mg, t, c->cue_ms);
-	update_cue(&d->rotation, g > c->rotation_dps, t, c->cue_ms);
+	uint32_t a = bg_fall_vector_magnitude(s->accel_mg);
+	uint32_t g = (uint32_t)((uint64_t)bg_fall_vector_magnitude(s->gyro_mrad_s) * 180000 / 3141593);
+	bg_fall_update_cue(&d->low, a < c->low_mg, t, c->cue_ms);
+	bg_fall_update_cue(&d->rotation, g > c->rotation_dps, t, c->cue_ms);
 	if (d->state == BG_FALL_WARMUP && t - d->first_ms >= c->pre_ms) {
 		d->state = t < d->cooldown_until ? BG_FALL_COOLDOWN : BG_FALL_MONITORING;
 	}
@@ -162,8 +162,8 @@ enum bg_fall_decision bg_fall_update(struct bg_fall_detector *d, const struct bg
 		d->still_active = false;
 		d->result = (struct bg_fall_result) {
 			.impact_ms = t, .peak_mg = a, .peak_rotation_dps = g,
-			.low_cue = cue_supports_impact(&d->low, t, c->cue_ms),
-			.rotation_cue = cue_supports_impact(&d->rotation, t, c->cue_ms),
+			.low_cue = bg_fall_cue_supports_impact(&d->low, t, c->cue_ms),
+			.rotation_cue = bg_fall_cue_supports_impact(&d->rotation, t, c->cue_ms),
 		};
 	}
 	if (d->state != BG_FALL_OBSERVING) { return BG_FALL_NONE; }
@@ -175,9 +175,9 @@ enum bg_fall_decision bg_fall_update(struct bg_fall_detector *d, const struct bg
 	    t - d->first_impact_ms < REANCHOR_WINDOW_MS) {
 		d->impact_ms = t;
 		d->result.impact_ms = t;
-		d->result.low_cue = d->result.low_cue || cue_supports_impact(&d->low, t, c->cue_ms);
+		d->result.low_cue = d->result.low_cue || bg_fall_cue_supports_impact(&d->low, t, c->cue_ms);
 		d->result.rotation_cue = d->result.rotation_cue ||
-			cue_supports_impact(&d->rotation, t, c->cue_ms);
+			bg_fall_cue_supports_impact(&d->rotation, t, c->cue_ms);
 		d->result.still_ms = 0;
 		d->still_active = false;
 		if (d->result.reanchors < UINT8_MAX) { ++d->result.reanchors; }
@@ -185,7 +185,7 @@ enum bg_fall_decision bg_fall_update(struct bg_fall_detector *d, const struct bg
 	uint64_t elapsed = t - d->impact_ms;
 	if (a > d->result.peak_mg) { d->result.peak_mg = a; }
 	if (g > d->result.peak_rotation_dps) { d->result.peak_rotation_dps = g; }
-	if (elapsed <= ROTATION_AFTER_MS && cue_supports_impact(&d->rotation, d->impact_ms, c->cue_ms)) {
+	if (elapsed <= ROTATION_AFTER_MS && bg_fall_cue_supports_impact(&d->rotation, d->impact_ms, c->cue_ms)) {
 		d->result.rotation_cue = true;
 	}
 	bool still = elapsed >= c->settling_ms && a >= 1000 - c->still_band_mg &&

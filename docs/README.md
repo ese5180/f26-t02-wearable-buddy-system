@@ -16,6 +16,7 @@
 - [MVP firmware handoff / 固件交接](MVP_HARDWARE.md) covers the T01 and C01 builds, Wio buttons, hardware wiring and current test results.
 - [Web roll call / 网页点名](WEB_ROLL_CALL.md) defines the BLE request and map update fields.
 - [Firmware source map](../firmware/README.md) identifies the code for each device feature.
+- [Firmware companion / 固件导读](FIRMWARE_COMPANION.md) maps module ownership, function entry points and execution order.
 - [3.6 submission PDF](submissions/3.6-fleet-management/README.pdf) is the export of the Markdown in the same directory.
 
 - [FIFO possible-fall detector](FALL_DETECTION.md): fixed parameters, USB capture/replay, new alert protocol and limitations.

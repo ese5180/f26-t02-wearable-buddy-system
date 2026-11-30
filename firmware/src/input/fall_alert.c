@@ -14,15 +14,15 @@ K_MUTEX_DEFINE(confirm_lock);
 static int64_t deadline_ms;
 static bool waiting;
 
-static void tick(struct k_work *work);
-static K_WORK_DELAYABLE_DEFINE(prompt, tick);
+static void bg_fall_alert_tick(struct k_work *work);
+static K_WORK_DELAYABLE_DEFINE(prompt, bg_fall_alert_tick);
 /* Own queue, not the system work queue: the prompt drives the motor over I2C, and
  * the SX1262 driver completes LoRa TX through the system work queue. */
 static K_THREAD_STACK_DEFINE(prompt_stack, 2048);
 static struct k_work_q prompt_queue;
 static bool queue_started;
 
-static void tick(struct k_work *work)
+static void bg_fall_alert_tick(struct k_work *work)
 {
 	ARG_UNUSED(work);
 	k_mutex_lock(&confirm_lock, K_FOREVER);

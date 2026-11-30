@@ -1,7 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
-/* Owns BLE advertising and maintenance admission; callbacks publish lifecycle state.
- * 管理 BLE 广播与维护窗口；连接回调只发布生命周期状态。
- */
+/* Owns BLE advertising and maintenance admission; callbacks publish lifecycle state. */
 #include <zephyr/bluetooth/bluetooth.h>
 #include <zephyr/bluetooth/conn.h>
 #include <zephyr/dfu/mcuboot.h>
@@ -46,7 +44,7 @@ static bool smp_registered = true;
 
 /* Non-connectable presence advertising. Interval units are 0.625 ms; the default
  * 100 ms (max 150 ms) equals Zephyr's BT_LE_ADV_NCONN_IDENTITY used before.
- * 广播间隔单位 0.625 ms；默认值与原来的 BT_LE_ADV_NCONN_IDENTITY 相同。 */
+ */
 #define ADV_UNITS(ms) ((ms) * 8 / 5)
 static const struct bt_le_adv_param presence_params = BT_LE_ADV_PARAM_INIT(
 	BT_LE_ADV_OPT_USE_IDENTITY, ADV_UNITS(CONFIG_BUDDYGUARD_PRESENCE_ADV_INTERVAL_MS),
@@ -60,14 +58,14 @@ static atomic_t maintenance_deadline;
 static bool advertising;
 static bool advertising_connectable;
 static uint16_t sequence;
-static bool in_maintenance(void)
+static bool bg_presence_in_maintenance(void)
 {
 	uint32_t now = (uint32_t)(k_uptime_get() / 1000);
 	uint32_t until = (uint32_t)atomic_get(&maintenance_deadline);
 	return (int32_t)(until - now) > 0;
 }
 
-static void on_connected(struct bt_conn *conn, uint8_t error)
+static void bg_presence_on_connected(struct bt_conn *conn, uint8_t error)
 {
 	ARG_UNUSED(conn);
 	if (error) {
@@ -79,7 +77,7 @@ static void on_connected(struct bt_conn *conn, uint8_t error)
 	LOG_INF("BLE client connected; presence advertising pauses during the connection");
 }
 
-static void on_disconnected(struct bt_conn *conn, uint8_t reason)
+static void bg_presence_on_disconnected(struct bt_conn *conn, uint8_t reason)
 {
 	ARG_UNUSED(conn);
 	atomic_set(&awaiting_recycle, 1);
@@ -87,7 +85,7 @@ static void on_disconnected(struct bt_conn *conn, uint8_t reason)
 	LOG_INF("BLE client disconnected: %u", reason);
 }
 
-static void on_recycled(void)
+static void bg_presence_on_recycled(void)
 {
 	/* Stopping a connectable advertisement also recycles its reserved
 	 * connection object. Only a real client disconnection needs a restart.
@@ -98,7 +96,7 @@ static void on_recycled(void)
 }
 
 #if defined(CONFIG_BUDDYGUARD_APP_BLE)
-static void on_security_changed(struct bt_conn *conn, bt_security_t level, enum bt_security_err error)
+static void bg_presence_on_security_changed(struct bt_conn *conn, bt_security_t level, enum bt_security_err error)
 {
 	ARG_UNUSED(conn);
 	if (error != BT_SECURITY_ERR_SUCCESS) {
@@ -110,17 +108,17 @@ static void on_security_changed(struct bt_conn *conn, bt_security_t level, enum 
 #endif
 
 BT_CONN_CB_DEFINE(connection_callbacks) = {
-	.connected = on_connected,
-	.disconnected = on_disconnected,
-	.recycled = on_recycled,
+	.connected = bg_presence_on_connected,
+	.disconnected = bg_presence_on_disconnected,
+	.recycled = bg_presence_on_recycled,
 #if defined(CONFIG_BUDDYGUARD_APP_BLE)
-	.security_changed = on_security_changed,
+	.security_changed = bg_presence_on_security_changed,
 #endif
 };
 
-static int update_advertising(void)
+static int bg_presence_update_advertising(void)
 {
-	bool maintenance = in_maintenance();
+	bool maintenance = bg_presence_in_maintenance();
 	bool connectable = maintenance || IS_ENABLED(CONFIG_BUDDYGUARD_APP_BLE);
 	const struct bt_data *response = connectable ? sd : NULL;
 	size_t response_len = connectable ? ARRAY_SIZE(sd) : 0;
@@ -201,7 +199,7 @@ int bg_presence_init(void)
 int bg_presence_tick(void)
 {
 	++sequence;
-	return update_advertising();
+	return bg_presence_update_advertising();
 }
 
 void bg_presence_maintenance(unsigned seconds)
@@ -219,7 +217,7 @@ struct bg_presence_status bg_presence_status(void)
 {
 	return (struct bg_presence_status) {
 		.sequence = sequence, .advertising = advertising,
-		.connected = atomic_get(&connected), .maintenance = in_maintenance(),
+		.connected = atomic_get(&connected), .maintenance = bg_presence_in_maintenance(),
 		.heartbeat = atomic_get(&heartbeat_enabled),
 	};
 }

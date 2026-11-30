@@ -27,7 +27,7 @@ int bg_alert_cue(uint8_t tag, enum bg_alert_cause cause)
 	return rc;
 }
 
-static void cue_worker(void *p1, void *p2, void *p3)
+static void bg_alert_cue_worker(void *p1, void *p2, void *p3)
 {
 	ARG_UNUSED(p1);
 	ARG_UNUSED(p2);
@@ -54,7 +54,7 @@ static void cue_worker(void *p1, void *p2, void *p3)
 	}
 }
 
-K_THREAD_DEFINE(bg_alert_cue_thread, 2048, cue_worker, NULL, NULL, NULL, 7, 0, 0);
+K_THREAD_DEFINE(bg_alert_cue_thread, 2048, bg_alert_cue_worker, NULL, NULL, NULL, 7, 0, 0);
 
 #else
 int bg_alert_cue(uint8_t tag, enum bg_alert_cause cause)

@@ -1,7 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
-/* B2B hardware initialization and blocking PHY I/O; runtime calls belong to the radio worker.
- * 封装 B2B 初始化与阻塞收发；运行期仅由 radio worker 调用。
- */
+/* B2B hardware initialization and blocking PHY I/O; runtime calls belong to the radio worker. */
 #include <errno.h>
 #include <zephyr/device.h>
 #include <zephyr/drivers/lora.h>
@@ -11,10 +9,9 @@
 #include "radio_driver.h"
 #include "wire.h"
 LOG_MODULE_REGISTER(bg_wio, LOG_LEVEL_INF);
-#define FRAME_SIZE BG_RADIO_FRAME_SIZE
 static const struct device *const radio = DEVICE_DT_GET(DT_ALIAS(lora0));
 static bool tx_mode;
-static int configure(bool tx)
+static int bg_wio_configure(bool tx)
 {
 	struct lora_modem_config cfg = {
 		.frequency = 915000000, .bandwidth = BW_125_KHZ, .datarate = SF_7,
@@ -32,32 +29,24 @@ static int configure(bool tx)
 	return rc;
 }
 
-static int set_mode(bool tx)
+static int bg_wio_set_mode(bool tx)
 {
-	return tx_mode == tx ? 0 : configure(tx);
+	return tx_mode == tx ? 0 : bg_wio_configure(tx);
 }
 
-static int send_packet(uint8_t *frame, uint32_t size)
+int bg_radio_driver_send(uint8_t *frame, uint32_t size)
 {
-	int rc = set_mode(true);
+	int rc = bg_wio_set_mode(true);
 	if (rc == 0) {
 		rc = lora_send(radio, frame, size);
 	}
-	int rx_rc = set_mode(false);
+	int rx_rc = bg_wio_set_mode(false);
 	return rc ? rc : rx_rc;
-}
-
-int bg_radio_driver_send(uint8_t *frame) { return send_packet(frame, FRAME_SIZE); }
-int bg_radio_driver_send_position(uint8_t *frame) { return send_packet(frame, BG_POSITION_FRAME_SIZE); }
-
-int bg_radio_driver_send_incident_position(uint8_t *frame)
-{
-	return send_packet(frame, BG_INCIDENT_POSITION_FRAME_SIZE);
 }
 
 int bg_radio_driver_receive(uint8_t *frame, k_timeout_t timeout, int16_t *rssi, int8_t *snr)
 {
-	int rc = set_mode(false);
+	int rc = bg_wio_set_mode(false);
 	if (rc) {
 		return rc;
 	}
@@ -78,7 +67,7 @@ int bg_radio_driver_init(void)
 		LOG_ERR("Wio-SX1262 device not ready");
 		return -ENODEV;
 	}
-	int rc = configure(false);
+	int rc = bg_wio_configure(false);
 	if (rc == 0) {
 		uint8_t sync_bytes[2];
 		SX126xReadRegisters(0x0740, sync_bytes, sizeof(sync_bytes));

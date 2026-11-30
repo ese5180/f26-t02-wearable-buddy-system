@@ -17,15 +17,15 @@
 | 源文件／公开接口 | 职责 |
 |---|---|
 | `src/main.c` | 启动顺序和每两秒一次的服务循环 |
-| `src/ble/presence.c` / `include/presence.h` | BLE 初始化、广播、连接生命周期、心跳开关和维护接入窗口 |
+| `src/communication/ble/presence.c` / `include/presence.h` | BLE 初始化、广播、连接生命周期、心跳开关和维护接入窗口 |
 | `src/roster/roster.c` / `include/roster.h` | 辅导员被动扫描、标签名单、失联及恢复；标签端为空实现 |
-| `src/radio/link.c` / `include/radio_link.h` | LoRa 消息队列、工作线程、序列号、ACK／重试、QUERY／REPLY |
-| `src/radio/exchange.c` / `include/radio_exchange.h` | 无硬件依赖的事务期限、重试和完成匹配 |
-| `src/radio/history.c` / `include/radio_history.h` | 最近业务消息的有限去重记录 |
+| `src/communication/lora/link.c` / `include/radio_link.h` | LoRa 消息队列、工作线程、序列号、ACK／重试、QUERY／REPLY |
+| `src/communication/lora/exchange.c` / `include/radio_exchange.h` | 无硬件依赖的事务期限、重试和完成匹配 |
+| `src/communication/lora/history.c` / `include/radio_history.h` | 最近业务消息的有限去重记录 |
 | `src/drivers/wio_sx1262.c` / `include/radio_driver.h` | 延迟设备初始化、射频参数、SPI 读回、串行收发 |
 | `src/sensors/imu.c` / `include/imu.h` | 可选 LSM6DSO 后台线程、地址识别、六轴快照及过期检查 |
 | `src/sensors/motion.c` / `include/motion.h` | 纯 C UNKNOWN／STILL／MOVING 状态判断 |
-| `src/protocol/wire.c` / `include/wire.h` | 不依赖 RTOS／硬件的编码和帧校验 |
+| `src/communication/protocol/wire.c` / `include/wire.h` | 不依赖 RTOS／硬件的编码和帧校验 |
 | `src/update/health.c` / `include/health.h` | watchdog、Flash 分区就绪检查、延迟确认新镜像 |
 | `src/fleet/fleet.c` / `include/fleet.h` | Memfault 设备身份、USB 活动及业务指标 |
 | `src/fleet/wifi_fleet.c` / `include/wifi_fleet.h` | Wi-Fi 配置、HTTPS 上传及云端 OTA 线程 |

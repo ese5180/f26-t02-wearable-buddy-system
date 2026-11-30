@@ -1,6 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
-/* Thread liveness supervision on top of the main-loop hardware watchdog.
- * 在主循环硬件看门狗之上监控关键线程是否还在推进。 */
+/* Thread liveness supervision on top of the main-loop hardware watchdog. */
 #include <zephyr/kernel.h>
 #include <zephyr/logging/log.h>
 #include <zephyr/logging/log_ctrl.h>
@@ -94,10 +93,10 @@ bool bg_live_lora_hang_requested(void)
 	return atomic_get(&hang_lora) != 0;
 }
 
-static void syswq_probe(struct k_work *work);
-static K_WORK_DELAYABLE_DEFINE(probe, syswq_probe);
+static void bg_live_syswq_probe(struct k_work *work);
+static K_WORK_DELAYABLE_DEFINE(probe, bg_live_syswq_probe);
 
-static void syswq_probe(struct k_work *work)
+static void bg_live_syswq_probe(struct k_work *work)
 {
 	ARG_UNUSED(work);
 	bg_live_kick(BG_LIVE_SYSWQ);

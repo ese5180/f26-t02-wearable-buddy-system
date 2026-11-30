@@ -24,10 +24,10 @@ enum { REG_STATUS = 0x00, REG_MODE = 0x01, REG_LIBRARY = 0x03, REG_SEQ1 = 0x04, 
 
 /* Only DRV2605 (3) and DRV2605L (7) carry the ROM effect library the direct path
  * uses; DRV2604/DRV2604L (4/6) are RAM-only and are reported, not driven. */
-static bool known_chip(uint8_t id) { return id == 3 || id == 7; }
+static bool bg_haptics_known_chip(uint8_t id) { return id == 3 || id == 7; }
 
 /* Caller holds playback_lock. */
-static void probe_locked(void)
+static void bg_haptics_probe_locked(void)
 {
 	++info.probes;
 	uint8_t status = 0;
@@ -46,7 +46,7 @@ static void probe_locked(void)
 	}
 	if (device_is_ready(motor)) {
 		info.path = BG_HAPTICS_ZEPHYR;
-	} else if (known_chip(info.chip_id)) {
+	} else if (bg_haptics_known_chip(info.chip_id)) {
 		info.path = BG_HAPTICS_DIRECT;
 	}
 	LOG_INF("DRV2605 probe: STATUS=0x%02x chip_id=%u zephyr_init=%d path=%s", status, info.chip_id,
@@ -54,27 +54,27 @@ static void probe_locked(void)
 		info.path == BG_HAPTICS_DIRECT ? "direct" : "none");
 }
 
-static int write_reg(uint8_t reg, uint8_t value)
+static int bg_haptics_write_reg(uint8_t reg, uint8_t value)
 {
 	return i2c_reg_write_byte_dt(&motor_i2c, reg, value);
 }
 
 /* Same effect as the Zephyr path: ERM open loop, TS2200 library A, effect 15. */
-static int play_direct(void)
+static int bg_haptics_play_direct(void)
 {
-	int rc = write_reg(REG_MODE, 0x00); /* out of standby, internal trigger */
+	int rc = bg_haptics_write_reg(REG_MODE, 0x00); /* out of standby, internal trigger */
 	if (!rc) { rc = i2c_reg_update_byte_dt(&motor_i2c, REG_FEEDBACK, 0x80, 0x00); } /* ERM */
 	if (!rc) { rc = i2c_reg_update_byte_dt(&motor_i2c, REG_CONTROL3, 0x20, 0x20); } /* open loop */
-	if (!rc) { rc = write_reg(REG_RATED, 0x8d); }
-	if (!rc) { rc = write_reg(REG_CLAMP, 0x8c); }
-	if (!rc) { rc = write_reg(REG_LIBRARY, 0x01); }
-	if (!rc) { rc = write_reg(REG_SEQ1, 15); }
-	if (!rc) { rc = write_reg(REG_SEQ2, 0); }
-	if (!rc) { rc = write_reg(REG_GO, 0x01); }
+	if (!rc) { rc = bg_haptics_write_reg(REG_RATED, 0x8d); }
+	if (!rc) { rc = bg_haptics_write_reg(REG_CLAMP, 0x8c); }
+	if (!rc) { rc = bg_haptics_write_reg(REG_LIBRARY, 0x01); }
+	if (!rc) { rc = bg_haptics_write_reg(REG_SEQ1, 15); }
+	if (!rc) { rc = bg_haptics_write_reg(REG_SEQ2, 0); }
+	if (!rc) { rc = bg_haptics_write_reg(REG_GO, 0x01); }
 	return rc;
 }
 
-static int play_zephyr(void)
+static int bg_haptics_play_zephyr(void)
 {
 	struct drv2605_rom_data effect = {
 		.trigger = DRV2605_MODE_INTERNAL_TRIGGER,
@@ -99,7 +99,7 @@ int bg_haptics_play(void)
 	if (info.path == BG_HAPTICS_NONE) {
 		rc = -ENODEV;
 	} else if (now >= next_effect_ms) {
-		rc = info.path == BG_HAPTICS_ZEPHYR ? play_zephyr() : play_direct();
+		rc = info.path == BG_HAPTICS_ZEPHYR ? bg_haptics_play_zephyr() : bg_haptics_play_direct();
 		/* Allow the ~750 ms effect to finish before accepting another. */
 		next_effect_ms = now + 1000;
 		if (rc) {
@@ -117,7 +117,7 @@ void bg_haptics_poll(void)
 		return;
 	}
 	k_mutex_lock(&playback_lock, K_FOREVER);
-	probe_locked();
+	bg_haptics_probe_locked();
 	next_probe_ms = k_uptime_get() + 30000;
 	k_mutex_unlock(&playback_lock);
 }
@@ -126,7 +126,7 @@ struct bg_haptics_info bg_haptics_probe(void)
 {
 	k_mutex_lock(&playback_lock, K_FOREVER);
 	if (info.path == BG_HAPTICS_NONE) {
-		probe_locked();
+		bg_haptics_probe_locked();
 		next_probe_ms = k_uptime_get() + 30000;
 	} else {
 		uint8_t status = 0;

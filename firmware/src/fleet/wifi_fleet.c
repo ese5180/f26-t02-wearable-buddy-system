@@ -1,12 +1,11 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* One worker owns cloud traffic. BLE/LoRa and the watchdog keep running in main.
- * 板子直接走 Wi-Fi；复用 SDK 的 TLS/HTTP，复用 MCUboot 的验签与试运行。
  *
  * Wi-Fi is for the base only. `bg_wifi mode` (saved in NVS) decides when it may run:
  *   off  - never; field operation is BLE + LoRa only.
  *   auto - only while the board is docked on a computer/powered USB hub (default).
  *   on   - whenever the camp network is in range (e.g. a wall charger at base).
- * `bg_wifi window <min>`, the Web "基地 OTA 模式" button (Control op 6) or a LoRa
+ * `bg_wifi window <min>`, the Web "Base OTA mode" button (Control op 6) or a LoRa
  * WIFI_WINDOW from C01 (tags) opens a temporary window that overrides the mode.
  * In every mode the worker stays off the network while a BLE central (the Web page
  * or an SMP client) is connected: the HTTPS handshake and BLE encryption share the
@@ -45,7 +44,7 @@ static const char *const mode_names[] = {"off", "auto", "on"};
 static atomic_t wifi_mode = ATOMIC_INIT(WIFI_MODE_AUTO);
 static atomic_t window_until_s; /* uptime seconds; Web/LoRa "base OTA mode" */
 
-static uint32_t window_left_s(void)
+static uint32_t bg_wifi_window_left_s(void)
 {
 	int32_t left = (int32_t)(atomic_get(&window_until_s) - (int32_t)(k_uptime_get() / 1000));
 	return left > 0 ? (uint32_t)left : 0;
@@ -63,7 +62,7 @@ static unsigned progress;
 static bool downloading;
 static uint8_t download_buf[1024];
 
-static int load_profile(const char *key, size_t len, settings_read_cb read, void *arg)
+static int bg_wifi_load_profile(const char *key, size_t len, settings_read_cb read, void *arg)
 {
 	if (!strcmp(key, "mode")) {
 		uint8_t saved;
@@ -77,15 +76,15 @@ static int load_profile(const char *key, size_t len, settings_read_cb read, void
 	atomic_set(&provisioned, profile.ssid[0] && profile.password[0]);
 	return 0;
 }
-SETTINGS_STATIC_HANDLER_DEFINE(bg_wifi, "bg_wifi", NULL, load_profile, NULL, NULL);
+SETTINGS_STATIC_HANDLER_DEFINE(bg_wifi, "bg_wifi", NULL, bg_wifi_load_profile, NULL, NULL);
 
-static void on_ip(struct net_mgmt_event_callback *cb, uint64_t event, struct net_if *net)
+static void bg_wifi_on_ip(struct net_mgmt_event_callback *cb, uint64_t event, struct net_if *net)
 {
 	ARG_UNUSED(cb); ARG_UNUSED(event);
 	if (net == iface) { k_sem_give(&got_ip); }
 }
 
-static int connect_wifi(void)
+static int bg_wifi_connect(void)
 {
 	struct wifi_iface_status state = {0};
 	int rc = net_mgmt(NET_REQUEST_WIFI_IFACE_STATUS, iface, &state, sizeof(state));
@@ -104,7 +103,7 @@ static int connect_wifi(void)
 	return k_sem_take(&got_ip, K_SECONDS(40));
 }
 
-static bool update_available(const sMemfaultOtaInfo *info, void *unused)
+static bool bg_wifi_update_available(const sMemfaultOtaInfo *info, void *unused)
 {
 	ARG_UNUSED(unused);
 	/* Reserve coredump + trailer + offset-swap sector; never overwrite primary. */
@@ -118,7 +117,7 @@ static bool update_available(const sMemfaultOtaInfo *info, void *unused)
 	return flash_img_init(&image) == 0;
 }
 
-static bool update_data(void *buf, size_t len, void *unused)
+static bool bg_wifi_update_data(void *buf, size_t len, void *unused)
 {
 	ARG_UNUSED(unused);
 	if (len > expected - received || flash_img_buffered_write(&image, buf, len, false)) {
@@ -133,11 +132,10 @@ static bool update_data(void *buf, size_t len, void *unused)
 	return true;
 }
 
-static bool update_complete(void *unused)
+static bool bg_wifi_update_complete(void *unused)
 {
 	ARG_UNUSED(unused);
-	/* The final partial block MUST be flushed before requesting a test boot.
-	 * 下载完整 != 已安装；重启后仍由 MCUboot 验签，健康逻辑自行确认。 */
+	/* The final partial block MUST be flushed before requesting a test boot. */
 	if (received != expected || flash_img_buffered_write(&image, NULL, 0, true) ||
 	    boot_request_upgrade(BOOT_UPGRADE_TEST)) { return false; }
 	LOG_INF("Wi-Fi OTA download complete; test boot requested");
@@ -146,7 +144,7 @@ static bool update_complete(void *unused)
 	return false;
 }
 
-static void cloud_cycle(void)
+static void bg_wifi_cloud_cycle(void)
 {
 	/* Upload pending crashes before OTA can touch the secondary slot. */
 	ssize_t uploaded = memfault_zephyr_port_post_data_return_size();
@@ -162,8 +160,8 @@ static void cloud_cycle(void)
 	}
 	sMemfaultOtaUpdateHandler handler = {
 		.buf = download_buf, .buf_len = sizeof(download_buf),
-		.handle_update_available = update_available, .handle_data = update_data,
-		.handle_download_complete = update_complete,
+		.handle_update_available = bg_wifi_update_available, .handle_data = bg_wifi_update_data,
+		.handle_download_complete = bg_wifi_update_complete,
 	};
 	memset(&image, 0, sizeof(image));
 	int rc = memfault_zephyr_port_ota_update(&handler);
@@ -174,10 +172,10 @@ static void cloud_cycle(void)
 }
 
 /* Why the worker may not use the network right now, or NULL when it may. */
-static const char *blocked_reason(void)
+static const char *bg_wifi_blocked_reason(void)
 {
 	if (!atomic_get(&provisioned)) { return "not provisioned"; }
-	if (window_left_s()) {
+	if (bg_wifi_window_left_s()) {
 		return bg_presence_status().connected ? "BLE client connected" : NULL;
 	}
 	switch (atomic_get(&wifi_mode)) {
@@ -190,7 +188,7 @@ static const char *blocked_reason(void)
 }
 
 /* Leave the network and stop the driver from scanning on its own. */
-static void release_radio(void)
+static void bg_wifi_release_radio(void)
 {
 	struct wifi_iface_status state = {0};
 	if (!net_mgmt(NET_REQUEST_WIFI_IFACE_STATUS, iface, &state, sizeof(state)) &&
@@ -200,20 +198,20 @@ static void release_radio(void)
 	}
 }
 
-static void worker(void *a, void *b, void *c)
+static void bg_wifi_worker(void *a, void *b, void *c)
 {
 	ARG_UNUSED(a); ARG_UNUSED(b); ARG_UNUSED(c);
 	const char *last_block = "";
 	k_sem_take(&wake, K_FOREVER);
 	while (true) {
 		k_timeout_t next = K_SECONDS(30);
-		const char *block = blocked_reason();
+		const char *block = bg_wifi_blocked_reason();
 		if (block) {
 			if (strcmp(block, last_block)) { LOG_INF("Wi-Fi idle: %s", block); }
-			release_radio();
+			bg_wifi_release_radio();
 		} else {
 			if (*last_block) { LOG_INF("Wi-Fi allowed (mode %s)", mode_names[atomic_get(&wifi_mode)]); }
-			int rc = connect_wifi();
+			int rc = bg_wifi_connect();
 			if (!rc) {
 				struct sntp_time now;
 				/* Keep TLS hostname and certificate validation enabled. */
@@ -221,11 +219,11 @@ static void worker(void *a, void *b, void *c)
 					struct timespec ts = {.tv_sec = now.seconds};
 					sys_clock_settime(SYS_CLOCK_REALTIME, &ts);
 					/* A BLE client may have connected while Wi-Fi was joining. */
-					if (!blocked_reason()) { cloud_cycle(); }
+					if (!bg_wifi_blocked_reason()) { bg_wifi_cloud_cycle(); }
 				} else { LOG_WRN("Time sync unavailable; HTTPS postponed"); }
 			} else {
 				LOG_WRN("Wi-Fi connection failed: %d; retry in 5 min", rc);
-				release_radio();
+				bg_wifi_release_radio();
 				next = K_MINUTES(5);
 			}
 		}
@@ -233,7 +231,7 @@ static void worker(void *a, void *b, void *c)
 		k_sem_take(&wake, next);
 	}
 }
-K_THREAD_DEFINE(bg_wifi_thread, 12288, worker, NULL, NULL, NULL, 8, 0, 0);
+K_THREAD_DEFINE(bg_wifi_thread, 12288, bg_wifi_worker, NULL, NULL, NULL, 8, 0, 0);
 
 void bg_wifi_base_window(uint32_t seconds)
 {
@@ -250,7 +248,7 @@ void bg_wifi_start(void)
 	    memfault_zephyr_port_install_root_certs()) {
 		LOG_ERR("Wi-Fi fleet initialization failed"); return;
 	}
-	net_mgmt_init_event_callback(&ip_event, on_ip, NET_EVENT_IPV4_DHCP_BOUND);
+	net_mgmt_init_event_callback(&ip_event, bg_wifi_on_ip, NET_EVENT_IPV4_DHCP_BOUND);
 	net_mgmt_add_event_callback(&ip_event);
 	ready = true;
 	const struct net_linkaddr *mac = net_if_get_link_addr(iface);
@@ -260,21 +258,21 @@ void bg_wifi_start(void)
 	k_sem_give(&wake);
 }
 
-static int cmd_wifi(const struct shell *sh, size_t argc, char **argv)
+static int bg_wifi_command(const struct shell *sh, size_t argc, char **argv)
 {
 	if (!ready) { return -ENODEV; }
 	if (argc == 2 && !strcmp(argv[1], "check")) {
-		const char *block = blocked_reason();
+		const char *block = bg_wifi_blocked_reason();
 		shell_print(sh, block ? "Wi-Fi idle: %s" : "Wi-Fi check queued%s", block ? block : "");
 		k_sem_give(&wake); return 0;
 	}
 	if (argc == 2 && !strcmp(argv[1], "status")) {
 		const struct net_linkaddr *mac = net_if_get_link_addr(iface);
-		const char *block = blocked_reason();
+		const char *block = bg_wifi_blocked_reason();
 		shell_print(sh, "wifi configured=%u MAC=%02X:%02X:%02X:%02X:%02X:%02X mode=%s window=%us usb=%u ble=%u %s%s",
 			(unsigned)atomic_get(&provisioned), mac->addr[0], mac->addr[1], mac->addr[2],
 			mac->addr[3], mac->addr[4], mac->addr[5], mode_names[atomic_get(&wifi_mode)],
-			(unsigned)window_left_s(),
+			(unsigned)bg_wifi_window_left_s(),
 			(unsigned)bg_fleet_usb_host_active(), (unsigned)bg_presence_status().connected,
 			block ? "idle: " : "allowed", block ? block : ""); return 0;
 	}
@@ -313,4 +311,4 @@ static int cmd_wifi(const struct shell *sh, size_t argc, char **argv)
 	return -EINVAL;
 }
 SHELL_CMD_ARG_REGISTER(bg_wifi, NULL, "status | check | mode <off|auto|on> | window <0..60 min> | provision <ssid hex> <psk hex> <project key>",
-	cmd_wifi, 2, 3);
+	bg_wifi_command, 2, 3);

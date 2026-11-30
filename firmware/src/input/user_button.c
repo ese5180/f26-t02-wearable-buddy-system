@@ -11,7 +11,7 @@ LOG_MODULE_REGISTER(bg_user_button, LOG_LEVEL_INF);
 
 static bool prompt_press;
 
-static void user_press(struct input_event *event, void *user_data)
+static void bg_user_button_on_press(struct input_event *event, void *user_data)
 {
 	ARG_UNUSED(user_data);
 	if (!IS_ENABLED(CONFIG_BUDDYGUARD_COUNSELOR) && event->type == INPUT_EV_KEY &&
@@ -21,9 +21,9 @@ static void user_press(struct input_event *event, void *user_data)
 	}
 }
 
-INPUT_CALLBACK_DEFINE(DEVICE_DT_GET(DT_NODELABEL(wio_keys)), user_press, NULL);
+INPUT_CALLBACK_DEFINE(DEVICE_DT_GET(DT_NODELABEL(wio_keys)), bg_user_button_on_press, NULL);
 
-static void user_longpress(struct input_event *event, void *user_data)
+static void bg_user_button_on_long_press(struct input_event *event, void *user_data)
 {
 	ARG_UNUSED(user_data);
 	if (event->type != INPUT_EV_KEY || event->code != INPUT_BTN_1 || !event->value) {
@@ -53,4 +53,4 @@ static void user_longpress(struct input_event *event, void *user_data)
 	}
 }
 
-INPUT_CALLBACK_DEFINE(DEVICE_DT_GET(DT_NODELABEL(wio_longpress)), user_longpress, NULL);
+INPUT_CALLBACK_DEFINE(DEVICE_DT_GET(DT_NODELABEL(wio_longpress)), bg_user_button_on_long_press, NULL);

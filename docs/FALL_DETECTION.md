@@ -116,8 +116,8 @@ the point of this profile and why it must not be left on. Dumps carry
 `require_cue` to the detector so test dumps replay with the test rules.
 
 States: WARMUP, MONITORING, OBSERVING, COOLDOWN. Reasons: POSSIBLE_FALL,
-NO_SUPPORTING_CUE, NOT_STILL, INVALID_DATA. The old impact helper remains available
-for historical tests, but the new IMU path no longer sends SOS directly on impact.
+NO_SUPPORTING_CUE, NOT_STILL, INVALID_DATA. The IMU routes accepted decisions
+through the local confirmation prompt.
 If the optional Saleae marker exists, it pulses for a candidate, not a confirmed
 fall. The GPS profile retains its existing D0 pin reservation.
 

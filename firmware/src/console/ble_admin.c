@@ -15,13 +15,13 @@ struct link_status {
 	int disconnect_result;
 };
 
-static void count_bond(const struct bt_bond_info *info, void *user_data)
+static void bg_ble_admin_count_bond(const struct bt_bond_info *info, void *user_data)
 {
 	ARG_UNUSED(info);
 	++*(unsigned *)user_data;
 }
 
-static void read_link(struct bt_conn *conn, void *user_data)
+static void bg_ble_admin_read_link(struct bt_conn *conn, void *user_data)
 {
 	struct bt_conn_info info;
 	if (bt_conn_get_info(conn, &info) == 0 && info.state == BT_CONN_STATE_CONNECTED) {
@@ -31,7 +31,7 @@ static void read_link(struct bt_conn *conn, void *user_data)
 	}
 }
 
-static void disconnect_link(struct bt_conn *conn, void *user_data)
+static void bg_ble_admin_disconnect_link(struct bt_conn *conn, void *user_data)
 {
 	struct bt_conn_info info;
 	if (bt_conn_get_info(conn, &info) == 0 && info.state == BT_CONN_STATE_CONNECTED) {
@@ -40,13 +40,13 @@ static void disconnect_link(struct bt_conn *conn, void *user_data)
 	}
 }
 
-static int cmd_ble(const struct shell *shell, size_t argc, char **argv)
+static int bg_ble_admin_command(const struct shell *shell, size_t argc, char **argv)
 {
 	if (argc == 2 && strcmp(argv[1], "status") == 0) {
 		struct link_status status = {0};
 		unsigned bonds = 0;
-		bt_conn_foreach(BT_CONN_TYPE_LE, read_link, &status);
-		bt_foreach_bond(BT_ID_DEFAULT, count_bond, &bonds);
+		bt_conn_foreach(BT_CONN_TYPE_LE, bg_ble_admin_read_link, &status);
+		bt_foreach_bond(BT_ID_DEFAULT, bg_ble_admin_count_bond, &bonds);
 		shell_print(shell, "ble connected=%u security=%u bonds=%u capacity=%u advertising=%u",
 			    status.connected, status.security_level, bonds, CONFIG_BT_MAX_PAIRED,
 			    bg_presence_status().advertising);
@@ -54,7 +54,7 @@ static int cmd_ble(const struct shell *shell, size_t argc, char **argv)
 	}
 	if (argc == 2 && strcmp(argv[1], "disconnect") == 0) {
 		struct link_status status = {.disconnect_result = -ENOTCONN};
-		bt_conn_foreach(BT_CONN_TYPE_LE, disconnect_link, &status);
+		bt_conn_foreach(BT_CONN_TYPE_LE, bg_ble_admin_disconnect_link, &status);
 		shell_print(shell, "ble disconnect result=%d", status.disconnect_result);
 		return status.disconnect_result;
 	}
@@ -70,4 +70,4 @@ static int cmd_ble(const struct shell *shell, size_t argc, char **argv)
 	return -EINVAL;
 }
 
-SHELL_CMD_ARG_REGISTER(bg_ble, NULL, "status | disconnect | forget all", cmd_ble, 2, 1);
+SHELL_CMD_ARG_REGISTER(bg_ble, NULL, "status | disconnect | forget all", bg_ble_admin_command, 2, 1);

@@ -21,7 +21,7 @@ static int32_t latitude_e7, longitude_e7;
 static int64_t position_ms = -1;
 
 /* NMEA ddmm.mmmm / dddmm.mmmm to signed degrees × 10^7. */
-static bool coordinate(const char *field, unsigned digits, const char *direction,
+static bool bg_gnss_coordinate(const char *field, unsigned digits, const char *direction,
 		       int32_t *out)
 {
 	const char *p = field;
@@ -55,7 +55,7 @@ static bool coordinate(const char *field, unsigned digits, const char *direction
 	return true;
 }
 
-static bool sentence_position(const char *sentence, int32_t *lat, int32_t *lon)
+static bool bg_gnss_sentence_position(const char *sentence, int32_t *lat, int32_t *lon)
 {
 	const char *field[6] = {sentence + 7};
 	for (unsigned i = 1; i < ARRAY_SIZE(field); ++i) {
@@ -66,12 +66,12 @@ static bool sentence_position(const char *sentence, int32_t *lat, int32_t *lon)
 		field[i] = comma + 1;
 	}
 	unsigned base = strncmp(sentence + 3, "GGA,", 4) == 0 ? 1 : 2;
-	return coordinate(field[base], 2, field[base + 1], lat) &&
-	       coordinate(field[base + 2], 3, field[base + 3], lon);
+	return bg_gnss_coordinate(field[base], 2, field[base + 1], lat) &&
+	       bg_gnss_coordinate(field[base + 2], 3, field[base + 3], lon);
 }
 
 /* GGA and RMC each report fix status, even when there is no UTC or position. */
-static enum bg_gnss_fix sentence_fix(const char *sentence)
+static enum bg_gnss_fix bg_gnss_sentence_fix(const char *sentence)
 {
 	const bool gga = strncmp(sentence + 3, "GGA,", 4) == 0;
 	if (!gga && strncmp(sentence + 3, "RMC,", 4) != 0) {
@@ -98,7 +98,7 @@ static enum bg_gnss_fix sentence_fix(const char *sentence)
 	return BG_GNSS_FIX_UNKNOWN;
 }
 
-static void gnss_worker(void *a, void *b, void *c)
+static void bg_gnss_worker(void *a, void *b, void *c)
 {
 	ARG_UNUSED(a);
 	ARG_UNUSED(b);
@@ -109,10 +109,10 @@ static void gnss_worker(void *a, void *b, void *c)
 		if (bg_l76k_receive(&sentence, K_FOREVER) != 0) {
 			continue;
 		}
-		const enum bg_gnss_fix fix = sentence_fix(sentence.text);
+		const enum bg_gnss_fix fix = bg_gnss_sentence_fix(sentence.text);
 		int32_t lat, lon;
 		bool has_position = fix == BG_GNSS_FIX_REPORTED &&
-				    sentence_position(sentence.text, &lat, &lon);
+				    bg_gnss_sentence_position(sentence.text, &lat, &lon);
 		const int64_t now = k_uptime_get();
 		k_mutex_lock(&status_lock, K_FOREVER);
 		++valid_sentences;
@@ -138,7 +138,7 @@ void bg_gnss_start(void)
 	k_mutex_unlock(&status_lock);
 	if (rc == 0) {
 		k_thread_create(&gnss_thread, gnss_stack, K_THREAD_STACK_SIZEOF(gnss_stack),
-				gnss_worker, NULL, NULL, NULL, K_PRIO_PREEMPT(7), 0, K_NO_WAIT);
+				bg_gnss_worker, NULL, NULL, NULL, K_PRIO_PREEMPT(7), 0, K_NO_WAIT);
 	}
 }
 

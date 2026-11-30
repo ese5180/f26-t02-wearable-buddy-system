@@ -51,7 +51,7 @@ static bool in_flight;
 static uint8_t payload[EVENT_SIZE];
 K_MUTEX_DEFINE(app_lock);
 
-static ssize_t control_write(struct bt_conn *conn, const struct bt_gatt_attr *attr,
+static ssize_t bg_app_control_write(struct bt_conn *conn, const struct bt_gatt_attr *attr,
 			     const void *buf, uint16_t len, uint16_t offset, uint8_t flags);
 
 #define CONTROL_UUID BT_UUID_128_ENCODE(0x7f3f8d94, 0xcb46, 0x46a7, 0xac11, 0x91d75bacf707)
@@ -60,17 +60,17 @@ static ssize_t control_write(struct bt_conn *conn, const struct bt_gatt_attr *at
 BT_GATT_SERVICE_DEFINE(app_service,
 	BT_GATT_PRIMARY_SERVICE(BT_UUID_DECLARE_128(BG_APP_SERVICE_UUID)),
 	BT_GATT_CHARACTERISTIC(BT_UUID_DECLARE_128(CONTROL_UUID), BT_GATT_CHRC_WRITE,
-			       BT_GATT_PERM_WRITE_ENCRYPT, NULL, control_write, NULL),
+			       BT_GATT_PERM_WRITE_ENCRYPT, NULL, bg_app_control_write, NULL),
 	BT_GATT_CHARACTERISTIC(BT_UUID_DECLARE_128(EVENT_UUID), BT_GATT_CHRC_INDICATE,
 			       BT_GATT_PERM_READ_ENCRYPT, NULL, NULL, NULL),
 	BT_GATT_CCC(NULL, BT_GATT_PERM_READ_ENCRYPT | BT_GATT_PERM_WRITE_ENCRYPT)
 );
 #define EVENT_ATTR (&app_service.attrs[4])
 
-static void publish_work(struct k_work *work);
-K_WORK_DELAYABLE_DEFINE(publisher, publish_work);
+static void bg_app_publish_work(struct k_work *work);
+K_WORK_DELAYABLE_DEFINE(publisher, bg_app_publish_work);
 
-static void queue_event(struct event e)
+static void bg_app_queue_event(struct event e)
 {
 	if (client && queued < ARRAY_SIZE(outbox)) {
 		outbox[queued++] = e;
@@ -78,28 +78,28 @@ static void queue_event(struct event e)
 	}
 }
 
-static void record_event(struct event *e)
+static void bg_app_record_event(struct event *e)
 {
 	e->id = ++newest_id;
 	history[(e->id - 1) % ARRAY_SIZE(history)] = *e;
-	queue_event(*e);
+	bg_app_queue_event(*e);
 }
 
-static uint32_t elapsed_ms(int64_t then, int64_t now)
+static uint32_t bg_app_elapsed_ms(int64_t then, int64_t now)
 {
 	return then < 0 ? UINT32_MAX : (uint32_t)CLAMP(now - then, 0, (int64_t)UINT32_MAX - 1);
 }
 
-static void encode_event(const struct event *e)
+static void bg_app_encode_event(const struct event *e)
 {
 	int64_t now = k_uptime_get();
 	uint32_t data = e->data;
 	uint8_t value = e->value;
 
 	if (e->kind == TAG_POSITION) {
-		value = MIN(e->value + elapsed_ms(e->time_ms, now) / 1000, 255);
+		value = MIN(e->value + bg_app_elapsed_ms(e->time_ms, now) / 1000, 255);
 	} else if (e->kind != SYNC_DONE && e->kind != POSITION_STATUS && e->kind != WIFI_RESULT) {
-		data = elapsed_ms(e->time_ms, now);
+		data = bg_app_elapsed_ms(e->time_ms, now);
 	}
 	payload[0] = VERSION;
 	payload[1] = e->kind;
@@ -111,7 +111,7 @@ static void encode_event(const struct event *e)
 	sys_put_le32(boot_id, payload + 16);
 }
 
-static void indication_done(struct bt_gatt_indicate_params *params)
+static void bg_app_indication_done(struct bt_gatt_indicate_params *params)
 {
 	ARG_UNUSED(params);
 	k_mutex_lock(&app_lock, K_FOREVER);
@@ -123,10 +123,10 @@ static void indication_done(struct bt_gatt_indicate_params *params)
 }
 
 static struct bt_gatt_indicate_params indication = {
-	.attr = EVENT_ATTR, .destroy = indication_done, .data = payload, .len = sizeof(payload),
+	.attr = EVENT_ATTR, .destroy = bg_app_indication_done, .data = payload, .len = sizeof(payload),
 };
 
-static void publish_work(struct k_work *work)
+static void bg_app_publish_work(struct k_work *work)
 {
 	ARG_UNUSED(work);
 	k_mutex_lock(&app_lock, K_FOREVER);
@@ -136,7 +136,7 @@ static void publish_work(struct k_work *work)
 	}
 
 	struct bt_conn *conn = bt_conn_ref(client);
-	encode_event(&outbox[0]);
+	bg_app_encode_event(&outbox[0]);
 	/* Parameter and payload storage belong to Zephyr until destroy(). */
 	in_flight = true;
 	int rc = bt_gatt_indicate(conn, &indication);
@@ -156,10 +156,10 @@ static void publish_work(struct k_work *work)
 	bt_conn_unref(conn);
 }
 
-static void queue_snapshots(uint32_t request, bool include_positions)
+static void bg_app_queue_snapshots(uint32_t request, bool include_positions)
 {
 	for (uint8_t tag = 1; tag <= BG_MAX_TAGS; ++tag) {
-		queue_event((struct event){
+		bg_app_queue_event((struct event){
 			.time_ms = bg_roster_last_seen(tag),
 			.request = request, .kind = TAG_STATE, .tag = tag, .value = tag_state[tag],
 		});
@@ -167,13 +167,13 @@ static void queue_snapshots(uint32_t request, bool include_positions)
 	if (include_positions) {
 		for (uint8_t tag = 1; tag <= BG_MAX_TAGS; ++tag) {
 			if (positions[tag].kind) {
-				queue_event(positions[tag]);
+				bg_app_queue_event(positions[tag]);
 			}
 		}
 	}
 }
 
-static void sync_client(uint32_t request, uint32_t last_boot, uint32_t last_id)
+static void bg_app_sync_client(uint32_t request, uint32_t last_boot, uint32_t last_id)
 {
 	uint32_t oldest = newest_id > ARRAY_SIZE(history) ? newest_id - ARRAY_SIZE(history) + 1 : 1;
 	uint32_t start = oldest;
@@ -196,68 +196,68 @@ static void sync_client(uint32_t request, uint32_t last_boot, uint32_t last_id)
 			continue;
 		}
 		if (open_alerts[i].alert.id < start) {
-			queue_event(open_alerts[i].alert);
+			bg_app_queue_event(open_alerts[i].alert);
 		}
 		if (open_alerts[i].state.id && open_alerts[i].state.id < start) {
-			queue_event(open_alerts[i].state);
+			bg_app_queue_event(open_alerts[i].state);
 		}
 	}
 	for (uint32_t id = start; id <= newest_id; ++id) {
-		queue_event(history[(id - 1) % ARRAY_SIZE(history)]);
+		bg_app_queue_event(history[(id - 1) % ARRAY_SIZE(history)]);
 	}
 	if (result == 0 && open_alerts_overflow) {
 		result = 1;
 	}
-	queue_snapshots(request, true);
-	queue_event((struct event){
+	bg_app_queue_snapshots(request, true);
+	bg_app_queue_event((struct event){
 		.kind = SYNC_DONE, .request = request, .value = result, .data = newest_id,
 	});
 	next_snapshots = k_uptime_get() + 5000;
 	LOG_INF("App SYNC queued through event %u", newest_id);
 }
 
-static void gather_final(uint8_t tag, uint32_t request, enum bg_app_gather_result result)
+static void bg_app_gather_final(uint8_t tag, uint32_t request, enum bg_app_gather_result result)
 {
 	struct event done = {
 		.time_ms = k_uptime_get(), .request = request,
 		.kind = GATHER_RESULT, .tag = tag, .value = result,
 	};
-	record_event(&done);
+	bg_app_record_event(&done);
 	done.id = 0;
 	gather_cache[cache_next] = done;
 	cache_next = (cache_next + 1) % ARRAY_SIZE(gather_cache);
 }
 
-static void gather_request(uint8_t tag, uint32_t request)
+static void bg_app_gather_request(uint8_t tag, uint32_t request)
 {
 	for (size_t i = 0; i < ARRAY_SIZE(gather_cache); ++i) {
 		if (gather_cache[i].request == request) {
-			queue_event(gather_cache[i]);
+			bg_app_queue_event(gather_cache[i]);
 			return;
 		}
 	}
 	if (request != pending_request &&
 	    (pending_request || tag == 0 || tag > BG_MAX_TAGS ||
 	     !(bg_roster_known_mask() & BIT(tag)) || bg_radio_gather_for_app(tag, request))) {
-		gather_final(tag, request, BG_APP_REJECTED);
+		bg_app_gather_final(tag, request, BG_APP_REJECTED);
 		return;
 	}
 
 	pending_request = request;
-	queue_event((struct event){
+	bg_app_queue_event((struct event){
 		.time_ms = k_uptime_get(), .request = request,
 		.kind = GATHER_RESULT, .tag = tag, .value = BG_APP_QUEUED,
 	});
 }
 
 /* Live result only (not history): data carries the window length in minutes. */
-static void wifi_event(uint8_t tag, uint32_t request, enum bg_app_gather_result result)
+static void bg_app_wifi_event(uint8_t tag, uint32_t request, enum bg_app_gather_result result)
 {
-	queue_event((struct event){.time_ms = k_uptime_get(), .request = request,
+	bg_app_queue_event((struct event){.time_ms = k_uptime_get(), .request = request,
 		.kind = WIFI_RESULT, .tag = tag, .value = result, .data = wifi_minutes});
 }
 
-static void wifi_window_request(uint8_t minutes, uint32_t request)
+static void bg_app_wifi_window_request(uint8_t minutes, uint32_t request)
 {
 	for (size_t i = 0; i < ARRAY_SIZE(wifi_requests); ++i) {
 		if (wifi_requests[i] == request) {
@@ -268,22 +268,22 @@ static void wifi_window_request(uint8_t minutes, uint32_t request)
 	wifi_request_next = (wifi_request_next + 1) % ARRAY_SIZE(wifi_requests);
 	wifi_minutes = minutes;
 	if (!IS_ENABLED(CONFIG_BUDDYGUARD_WIFI)) {
-		wifi_event(0, request, BG_APP_REJECTED);
+		bg_app_wifi_event(0, request, BG_APP_REJECTED);
 	} else {
 		/* C01 joins Wi-Fi once this BLE client disconnects (the worker skips HTTPS meanwhile). */
 		bg_wifi_base_window((uint32_t)minutes * 60U);
-		wifi_event(0, request, BG_APP_STARTED);
+		bg_app_wifi_event(0, request, BG_APP_STARTED);
 	}
 	int queued = bg_radio_wifi_window_for_app(minutes, request);
 	LOG_INF("Web Wi-Fi window %u min, tag mask 0x%x", minutes, queued);
 	for (uint8_t tag = 1; queued > 0 && tag <= BG_MAX_TAGS; ++tag) {
 		if (queued & BIT(tag)) {
-			wifi_event(tag, request, BG_APP_QUEUED);
+			bg_app_wifi_event(tag, request, BG_APP_QUEUED);
 		}
 	}
 }
 
-static bool update_alert(uint32_t alert_id, uint32_t alert_boot, uint8_t state)
+static bool bg_app_update_alert(uint32_t alert_id, uint32_t alert_boot, uint8_t state)
 {
 	if (!alert_id || alert_boot != boot_id) {
 		return false;
@@ -295,7 +295,7 @@ static bool update_alert(uint32_t alert_id, uint32_t alert_boot, uint8_t state)
 			}
 			struct event update = {.kind = ALERT_STATE, .tag = open_alerts[i].alert.tag,
 				.request = alert_id, .value = state, .time_ms = k_uptime_get()};
-			record_event(&update);
+			bg_app_record_event(&update);
 			open_alerts[i].state = update;
 			if (state == ALERT_RESOLVED) {
 				open_alerts[i].alert.id = 0;
@@ -313,7 +313,7 @@ static bool update_alert(uint32_t alert_id, uint32_t alert_boot, uint8_t state)
 	return false;
 }
 
-static ssize_t control_write(struct bt_conn *conn, const struct bt_gatt_attr *attr,
+static ssize_t bg_app_control_write(struct bt_conn *conn, const struct bt_gatt_attr *attr,
 			     const void *buf, uint16_t len, uint16_t offset, uint8_t flags)
 {
 	ARG_UNUSED(attr);
@@ -348,14 +348,14 @@ static ssize_t control_write(struct bt_conn *conn, const struct bt_gatt_attr *at
 			k_mutex_unlock(&app_lock);
 			return BT_GATT_ERR(BT_ATT_ERR_VALUE_NOT_ALLOWED);
 		}
-		sync_client(request, sys_get_le32(data + 8), sys_get_le32(data + 12));
+		bg_app_sync_client(request, sys_get_le32(data + 8), sys_get_le32(data + 12));
 	} else if (client != conn) {
 		k_mutex_unlock(&app_lock);
 		return BT_GATT_ERR(BT_ATT_ERR_VALUE_NOT_ALLOWED);
 	} else if (data[1] == GATHER) {
-		gather_request(data[2], request);
+		bg_app_gather_request(data[2], request);
 	} else if (data[1] == WIFI_WINDOW) {
-		wifi_window_request((uint8_t)sys_get_le32(data + 8), request);
+		bg_app_wifi_window_request((uint8_t)sys_get_le32(data + 8), request);
 	} else if (data[1] == ROLL_CALL) {
 		for (size_t i = 0; i < ARRAY_SIZE(roll_calls); ++i) {
 			if (roll_calls[i] == request) {
@@ -369,7 +369,7 @@ static ssize_t control_write(struct bt_conn *conn, const struct bt_gatt_attr *at
 		}
 		roll_calls[roll_call_next] = request;
 		roll_call_next = (roll_call_next + 1) % ARRAY_SIZE(roll_calls);
-	} else if (!update_alert(sys_get_le32(data + 8), sys_get_le32(data + 12),
+	} else if (!bg_app_update_alert(sys_get_le32(data + 8), sys_get_le32(data + 12),
 				 data[1] == ALERT_SEEN ? ALERT_VIEWED : ALERT_RESOLVED)) {
 		k_mutex_unlock(&app_lock);
 		return BT_GATT_ERR(BT_ATT_ERR_VALUE_NOT_ALLOWED);
@@ -378,7 +378,7 @@ static ssize_t control_write(struct bt_conn *conn, const struct bt_gatt_attr *at
 	return len;
 }
 
-static void disconnected(struct bt_conn *conn, uint8_t reason)
+static void bg_app_disconnected(struct bt_conn *conn, uint8_t reason)
 {
 	ARG_UNUSED(reason);
 	k_mutex_lock(&app_lock, K_FOREVER);
@@ -392,7 +392,7 @@ static void disconnected(struct bt_conn *conn, uint8_t reason)
 		bt_conn_unref(conn);
 	}
 }
-BT_CONN_CB_DEFINE(app_connection) = { .disconnected = disconnected };
+BT_CONN_CB_DEFINE(app_connection) = { .disconnected = bg_app_disconnected };
 
 void bg_app_init(void)
 {
@@ -407,7 +407,7 @@ void bg_app_poll(void)
 	k_mutex_lock(&app_lock, K_FOREVER);
 	int64_t now = k_uptime_get();
 	if (client && now >= next_snapshots) {
-		queue_snapshots(0, false);
+		bg_app_queue_snapshots(0, false);
 		next_snapshots = now + 5000;
 	}
 	k_mutex_unlock(&app_lock);
@@ -418,7 +418,7 @@ uint32_t bg_app_tag_event(uint8_t tag, enum bg_app_tag_state state, int64_t hear
 	struct event e = { .time_ms = heartbeat_ms, .kind = TAG_STATE, .tag = tag, .value = state };
 	k_mutex_lock(&app_lock, K_FOREVER);
 	tag_state[tag] = state == BG_APP_RECOVERED ? BG_APP_ONLINE : state;
-	record_event(&e);
+	bg_app_record_event(&e);
 	k_mutex_unlock(&app_lock);
 	return e.id;
 }
@@ -428,7 +428,7 @@ uint32_t bg_app_alert(uint8_t tag, enum bg_alert_cause cause)
 	struct event e = {.time_ms = k_uptime_get(), .tag = tag,
 		.kind = cause == BG_ALERT_SOS ? SOS : POSSIBLE_FALL};
 	k_mutex_lock(&app_lock, K_FOREVER);
-	record_event(&e);
+	bg_app_record_event(&e);
 	size_t slot = 0;
 	while (slot < ARRAY_SIZE(open_alerts) && open_alerts[slot].alert.id) {
 		++slot;
@@ -451,7 +451,7 @@ void bg_app_position_status(uint8_t tag, uint8_t source, uint32_t related,
 	k_mutex_lock(&app_lock, K_FOREVER);
 	bool has_previous_fix = positions[tag].kind != 0;
 	uint32_t age_s = has_previous_fix ?
-		MIN(elapsed_ms(positions[tag].time_ms, now) / 1000 + positions[tag].value,
+		MIN(bg_app_elapsed_ms(positions[tag].time_ms, now) / 1000 + positions[tag].value,
 		    UINT16_MAX - 1) : UINT16_MAX;
 	if (status == BG_APP_FIX_NONE && has_previous_fix &&
 	    age_s >= BG_GNSS_FIX_STALE_MS / 1000) {
@@ -459,7 +459,7 @@ void bg_app_position_status(uint8_t tag, uint8_t source, uint32_t related,
 	}
 	struct event e = {.time_ms = now, .tag = tag, .kind = POSITION_STATUS,
 		.request = related, .value = status, .data = (age_s << 8) | source};
-	record_event(&e);
+	bg_app_record_event(&e);
 	k_mutex_unlock(&app_lock);
 }
 
@@ -468,14 +468,14 @@ void bg_app_reachability(uint8_t tag, uint32_t related, enum bg_app_reachability
 	struct event e = {.time_ms = k_uptime_get(), .tag = tag, .kind = REACHABILITY,
 		.request = related, .value = status};
 	k_mutex_lock(&app_lock, K_FOREVER);
-	record_event(&e);
+	bg_app_record_event(&e);
 	k_mutex_unlock(&app_lock);
 }
 
 void bg_app_wifi_done(uint8_t tag, uint32_t request, enum bg_app_gather_result result)
 {
 	k_mutex_lock(&app_lock, K_FOREVER);
-	wifi_event(tag, request, result);
+	bg_app_wifi_event(tag, request, result);
 	k_mutex_unlock(&app_lock);
 }
 
@@ -484,7 +484,7 @@ void bg_app_gather_done(uint8_t tag, uint32_t request, enum bg_app_gather_result
 	k_mutex_lock(&app_lock, K_FOREVER);
 	if (request && pending_request == request) {
 		pending_request = 0;
-		gather_final(tag, request, result);
+		bg_app_gather_final(tag, request, result);
 	}
 	k_mutex_unlock(&app_lock);
 }
@@ -500,7 +500,7 @@ void bg_app_position(uint8_t tag, int32_t lat_e7, int32_t lon_e7, uint8_t age_s)
 	if (!positions[tag].kind ||
 	    e.time_ms - e.value * 1000 >= positions[tag].time_ms - positions[tag].value * 1000) {
 		positions[tag] = e;
-		queue_event(e);
+		bg_app_queue_event(e);
 	}
 	k_mutex_unlock(&app_lock);
 }

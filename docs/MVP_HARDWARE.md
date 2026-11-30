@@ -93,9 +93,9 @@ real tag events for the full checkoff. / 先单测马达，再用实板 SOS、�
 | Task / 任务 | Source / 文件 |
 | --- | --- |
 | Wio button and eligible tags / 板载按键和标签列表 | [user_button.c](../firmware/src/input/user_button.c), [roster.c](../firmware/src/roster/roster.c) |
-| LoRa messages, retries and vibration / LoRa 消息及振动 | [link.c](../firmware/src/radio/link.c), [exchange.c](../firmware/src/radio/exchange.c), [haptics.c](../firmware/src/actuators/haptics.c) |
+| LoRa messages, retries and vibration / LoRa 消息及振动 | [link.c](../firmware/src/communication/lora/link.c), [exchange.c](../firmware/src/communication/lora/exchange.c), [haptics.c](../firmware/src/actuators/haptics.c) |
 | GPS UART driver and application status / GPS 驱动和应用状态 | [l76k.c](../firmware/src/drivers/l76k.c), [gnss.c](../firmware/src/sensors/gnss.c), [l76k.overlay](../firmware/conf/l76k.overlay) |
-| Web GATT and location forwarding / 网页 GATT 与定位转发 | [app_ble.c](../firmware/src/ble/app_ble.c), [wire.c](../firmware/src/protocol/wire.c) |
+| Web GATT and location forwarding / 网页 GATT 与定位转发 | [app_ble.c](../firmware/src/communication/ble/app_ble.c), [wire.c](../firmware/src/communication/protocol/wire.c) |
 | D0 marker and GPS wake-up / D0 调试标记和 GPS 唤醒 | [lsm6dso.overlay](../firmware/conf/lsm6dso.overlay), [l76k-position.overlay](../firmware/conf/l76k-position.overlay) |
 | Fleet Wi-Fi and signed OTA / 遥测和签名更新 | [wifi_fleet.c](../firmware/src/fleet/wifi_fleet.c), [health.c](../firmware/src/update/health.c) |
 

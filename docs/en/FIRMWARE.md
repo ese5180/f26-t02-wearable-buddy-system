@@ -17,15 +17,15 @@ Module comments summarize responsibility; interface comments state units and cal
 | Source / public interface | Responsibility |
 |---|---|
 | `src/main.c` | Startup order and the two-second service loop |
-| `src/ble/presence.c` / `include/presence.h` | BLE stack, advertising data, connection lifecycle, heartbeat and maintenance admission |
+| `src/communication/ble/presence.c` / `include/presence.h` | BLE stack, advertising data, connection lifecycle, heartbeat and maintenance admission |
 | `src/roster/roster.c` / `include/roster.h` | Counselor passive scanner and per-tag presence/loss/recovery state; no-op on tags |
-| `src/radio/link.c` / `include/radio_link.h` | LoRa event queue, worker, sequences, retries/ACK, role-specific QUERY/REPLY |
-| `src/radio/exchange.c` / `include/radio_exchange.h` | Pure transaction deadline/retry/response matching |
-| `src/radio/history.c` / `include/radio_history.h` | Bounded recent business-event duplicate history |
+| `src/communication/lora/link.c` / `include/radio_link.h` | LoRa event queue, worker, sequences, retries/ACK, role-specific QUERY/REPLY |
+| `src/communication/lora/exchange.c` / `include/radio_exchange.h` | Pure transaction deadline/retry/response matching |
+| `src/communication/lora/history.c` / `include/radio_history.h` | Bounded recent business-event duplicate history |
 | `src/drivers/wio_sx1262.c` / `include/radio_driver.h` | Deferred device initialization, PHY settings, SPI readback and serialized RX/TX |
 | `src/sensors/imu.c` / `include/imu.h` | Optional LSM6DSO worker, address detection, six-axis snapshot and freshness |
 | `src/sensors/motion.c` / `include/motion.h` | Pure C UNKNOWN/STILL/MOVING classifier |
-| `src/protocol/wire.c` / `include/wire.h` | Hardware-independent encoding and frame validation |
+| `src/communication/protocol/wire.c` / `include/wire.h` | Hardware-independent encoding and frame validation |
 | `src/update/health.c` / `include/health.h` | Watchdog, flash-slot readiness and delayed MCUboot confirmation |
 | `src/fleet/fleet.c` / `include/fleet.h` | Memfault device identity, USB activity and product metrics |
 | `src/fleet/wifi_fleet.c` / `include/wifi_fleet.h` | Wi-Fi provisioning, HTTPS uploads and cloud OTA worker |

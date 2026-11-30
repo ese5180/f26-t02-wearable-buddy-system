@@ -14,7 +14,7 @@ static atomic_t bytes_received;
 static atomic_t invalid_sentences;
 static atomic_t dropped_sentences;
 
-static bool checksum_matches(void)
+static bool bg_l76k_checksum_matches(void)
 {
 	if (length < 10 || pending.text[length - 3] != '*') {
 		return false;
@@ -31,7 +31,7 @@ static bool checksum_matches(void)
 	return checksum == ((high << 4) | low);
 }
 
-static void receive_byte(uint8_t byte)
+static void bg_l76k_receive_byte(uint8_t byte)
 {
 	/* A new start marker also resynchronizes after a truncated sentence. */
 	if (byte == '$') {
@@ -44,7 +44,7 @@ static void receive_byte(uint8_t byte)
 	}
 	if (byte == '\n') {
 		pending.text[length] = '\0';
-		if (!checksum_matches()) {
+		if (!bg_l76k_checksum_matches()) {
 			atomic_inc(&invalid_sentences);
 		} else if (k_msgq_put(&sentences, &pending, K_NO_WAIT) != 0) {
 			atomic_inc(&dropped_sentences);
@@ -60,7 +60,7 @@ static void receive_byte(uint8_t byte)
 	pending.text[length++] = (char)byte;
 }
 
-static void uart_interrupt(const struct device *dev, void *user_data)
+static void bg_l76k_uart_interrupt(const struct device *dev, void *user_data)
 {
 	ARG_UNUSED(user_data);
 	uart_irq_update(dev);
@@ -78,7 +78,7 @@ static void uart_interrupt(const struct device *dev, void *user_data)
 		if (received > 0) {
 			atomic_add(&bytes_received, received);
 			for (int index = 0; index < received; ++index) {
-				receive_byte(buffer[index]);
+				bg_l76k_receive_byte(buffer[index]);
 			}
 		}
 	} while (received == sizeof(buffer));
@@ -89,7 +89,7 @@ int bg_l76k_start(void)
 	if (!device_is_ready(uart)) {
 		return -ENODEV;
 	}
-	int rc = uart_irq_callback_user_data_set(uart, uart_interrupt, NULL);
+	int rc = uart_irq_callback_user_data_set(uart, bg_l76k_uart_interrupt, NULL);
 	if (rc == 0) {
 		uart_irq_rx_enable(uart);
 	}

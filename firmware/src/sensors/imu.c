@@ -1,7 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
-/* Owns optional I2C sampling; consumers read a locked snapshot, never the sensor bus.
- * 负责可选 I2C 采样；其他模块读取加锁快照，不直接访问传感器。
- */
+/* Owns optional I2C sampling; consumers read a locked snapshot, never the sensor bus. */
 #include <errno.h>
 #include <zephyr/kernel.h>
 #include "imu.h"
@@ -44,7 +42,7 @@ K_MUTEX_DEFINE(capture_lock);
 static atomic_t test_profile, test_impact_mg, profile_changed = ATOMIC_INIT(1);
 struct fall_test_setting { uint16_t impact_mg; uint8_t on; uint8_t reserved; };
 
-static struct bg_fall_config active_config(void)
+static struct bg_fall_config bg_imu_active_config(void)
 {
 	if (!atomic_get(&test_profile)) { return bg_fall_default_config(); }
 	struct bg_fall_config c = bg_fall_test_config();
@@ -52,7 +50,7 @@ static struct bg_fall_config active_config(void)
 	return c;
 }
 
-struct bg_fall_config bg_imu_fall_config(void) { return active_config(); }
+struct bg_fall_config bg_imu_fall_config(void) { return bg_imu_active_config(); }
 bool bg_imu_fall_test_on(void) { return atomic_get(&test_profile) != 0; }
 
 int bg_imu_fall_test_set(bool on, uint32_t impact_mg)
@@ -70,7 +68,7 @@ int bg_imu_fall_test_set(bool on, uint32_t impact_mg)
 }
 
 #if defined(CONFIG_SETTINGS)
-static int load_fall_test(const char *key, size_t len, settings_read_cb read, void *arg)
+static int bg_imu_load_fall_test(const char *key, size_t len, settings_read_cb read, void *arg)
 {
 	struct fall_test_setting saved;
 	if (strcmp(key, "test") || len != sizeof(saved) || read(arg, &saved, sizeof(saved)) != sizeof(saved) ||
@@ -82,10 +80,10 @@ static int load_fall_test(const char *key, size_t len, settings_read_cb read, vo
 	atomic_set(&profile_changed, 1);
 	return 0;
 }
-SETTINGS_STATIC_HANDLER_DEFINE(bg_fall, "bg_fall", NULL, load_fall_test, NULL, NULL);
+SETTINGS_STATIC_HANDLER_DEFINE(bg_fall, "bg_fall", NULL, bg_imu_load_fall_test, NULL, NULL);
 #endif
 
-static void freeze_capture(struct bg_imu_snapshot *snapshot)
+static void bg_imu_freeze_capture(struct bg_imu_snapshot *snapshot)
 {
 	k_mutex_lock(&capture_lock, K_FOREVER);
 	if (exporting) { ++snapshot->capture_skips; }
@@ -126,23 +124,22 @@ void bg_imu_capture_end(void)
 	k_mutex_unlock(&capture_lock);
 }
 
-/* Optional logic-analyzer marker: high for CONFIG_BUDDYGUARD_IMPACT_MARKER_MS per impact.
- * 可选的逻辑分析仪标记脚：每次冲击拉高一段固定时间。 */
+/* Optional logic-analyzer marker: high for CONFIG_BUDDYGUARD_IMPACT_MARKER_MS per impact. */
 #if DT_NODE_HAS_PROP(DT_PATH(zephyr_user), impact_gpios)
 static const struct gpio_dt_spec marker = GPIO_DT_SPEC_GET(DT_PATH(zephyr_user), impact_gpios);
-static void marker_off(struct k_work *work)
+static void bg_imu_marker_off(struct k_work *work)
 {
 	ARG_UNUSED(work);
 	(void)gpio_pin_set_dt(&marker, 0);
 }
-static K_WORK_DELAYABLE_DEFINE(marker_work, marker_off);
-static void marker_init(void)
+static K_WORK_DELAYABLE_DEFINE(marker_work, bg_imu_marker_off);
+static void bg_imu_marker_init(void)
 {
 	if (gpio_is_ready_dt(&marker)) {
 		(void)gpio_pin_configure_dt(&marker, GPIO_OUTPUT_INACTIVE);
 	}
 }
-static void marker_pulse(void)
+static void bg_imu_marker_pulse(void)
 {
 	if (gpio_is_ready_dt(&marker)) {
 		(void)gpio_pin_set_dt(&marker, 1);
@@ -150,8 +147,8 @@ static void marker_pulse(void)
 	}
 }
 #else
-static void marker_init(void) {}
-static void marker_pulse(void) {}
+static void bg_imu_marker_init(void) {}
+static void bg_imu_marker_pulse(void) {}
 #endif
 
 static const struct i2c_dt_spec *active_bus;
@@ -164,7 +161,7 @@ static const struct {
 	{I2C_DT_SPEC_GET(DT_NODELABEL(imu_low)), DEVICE_DT_GET(DT_NODELABEL(imu_low))},
 };
 
-static const struct device *probe(struct bg_imu_snapshot *sample)
+static const struct device *bg_imu_probe(struct bg_imu_snapshot *sample)
 {
 	for (unsigned i = 0; i < ARRAY_SIZE(candidates); ++i) {
 		uint8_t whoami = 0;
@@ -193,7 +190,7 @@ static const struct device *probe(struct bg_imu_snapshot *sample)
 	return NULL;
 }
 
-static void publish(const struct bg_imu_snapshot *sample)
+static void bg_imu_publish(const struct bg_imu_snapshot *sample)
 {
 	k_mutex_lock(&snapshot_lock, K_FOREVER);
 	latest = *sample;
@@ -204,7 +201,7 @@ static void publish(const struct bg_imu_snapshot *sample)
  * At most one batch is drained per pass; a backlog (the thread ran late) is read
  * over the next passes instead of being discarded. A real hardware overrun is
  * still reported by bg_fifo_level() from the FIFO status bits. */
-static int read_batch(struct bg_fall_sample batch[FIFO_BATCH_SAMPLES], unsigned *count, bool *more)
+static int bg_imu_read_batch(struct bg_fall_sample batch[FIFO_BATCH_SAMPLES], unsigned *count, bool *more)
 {
 	uint16_t words;
 	int rc = bg_fifo_level(active_bus, &words);
@@ -229,7 +226,7 @@ static int read_batch(struct bg_fall_sample batch[FIFO_BATCH_SAMPLES], unsigned 
 	return bg_fifo_level(active_bus, &words);
 }
 
-static void process_sample(struct bg_imu_snapshot *sample, const struct bg_fall_sample *value)
+static void bg_imu_process_sample(struct bg_imu_snapshot *sample, const struct bg_fall_sample *value)
 {
 	ring[ring_next] = *value;
 	ring_next = (ring_next + 1) % CAPACITY;
@@ -255,7 +252,7 @@ static void process_sample(struct bg_imu_snapshot *sample, const struct bg_fall_
 	uint32_t previous_candidates = detector.candidates;
 	enum bg_fall_decision decision = bg_fall_update(&detector, value);
 	if (detector.candidates != previous_candidates) {
-		marker_pulse();
+		bg_imu_marker_pulse();
 		LOG_INF("FALL candidate=%u sensor_ms=%llu", detector.candidates,
 				(unsigned long long)value->time_ms);
 	}
@@ -265,17 +262,17 @@ static void process_sample(struct bg_imu_snapshot *sample, const struct bg_fall_
 				bg_fall_decision_name(decision), detector.result.peak_mg,
 				detector.result.low_cue, detector.result.rotation_cue, detector.result.still_ms,
 				detector.result.reanchors);
-		freeze_capture(sample);
+		bg_imu_freeze_capture(sample);
 		if (decision == BG_FALL_INVALID_DATA) { ring_count = ring_next = 0; }
 	}
 }
 
-static void recover_acquisition(struct bg_imu_snapshot *sample, int rc)
+static void bg_imu_recover_acquisition(struct bg_imu_snapshot *sample, int rc)
 {
 	if (rc == -EOVERFLOW) { ++sample->fifo_overflows; }
 	else { ++sample->fifo_errors; }
 	bg_fall_invalidate(&detector);
-	if (ring_count) { freeze_capture(sample); }
+	if (ring_count) { bg_imu_freeze_capture(sample); }
 	ring_count = ring_next = 0;
 	bg_motion_reset(&filter);
 	sample->available = sample->fifo_configured = false;
@@ -283,11 +280,11 @@ static void recover_acquisition(struct bg_imu_snapshot *sample, int rc)
 	sample->last_error = rc;
 }
 
-static void worker(void *a, void *b, void *c)
+static void bg_imu_worker(void *a, void *b, void *c)
 {
 	ARG_UNUSED(a); ARG_UNUSED(b); ARG_UNUSED(c);
 	k_sem_take(&imu_started, K_FOREVER);
-	marker_init();
+	bg_imu_marker_init();
 	struct bg_fall_config config = bg_fall_default_config();
 	bg_fall_init(&detector, &config);
 	struct bg_imu_snapshot sample = {.enabled = true, .last_error = -ENODEV};
@@ -298,7 +295,7 @@ static void worker(void *a, void *b, void *c)
 	for (;;) {
 		bg_live_kick(BG_LIVE_IMU);
 		if (atomic_cas(&profile_changed, 1, 0)) {
-			config = active_config();
+			config = bg_imu_active_config();
 			bg_fall_init(&detector, &config);
 			if (config.require_cue) {
 				LOG_INF("Fall profile normal: impact>=%umg cue>=%ums still>=%ums decide at +%ums",
@@ -309,7 +306,7 @@ static void worker(void *a, void *b, void *c)
 			}
 		}
 		if (!sensor) {
-			sensor = probe(&sample);
+			sensor = bg_imu_probe(&sample);
 			if (!sensor) {
 				/* A stuck SDA also hides the IMU at boot: recover the bus here
 				 * too, not only after a successful probe. */
@@ -319,7 +316,7 @@ static void worker(void *a, void *b, void *c)
 					LOG_WRN("IMU not found; I2C bus recovery rc=%d", recovery);
 					last_recovery = k_uptime_get();
 				}
-				publish(&sample);
+				bg_imu_publish(&sample);
 				k_sleep(K_SECONDS(2));
 				continue;
 			}
@@ -337,10 +334,10 @@ static void worker(void *a, void *b, void *c)
 		struct bg_fall_sample batch[FIFO_BATCH_SAMPLES];
 		unsigned count = 0;
 		bool more = false;
-		if (!rc) { rc = read_batch(batch, &count, &more); }
+		if (!rc) { rc = bg_imu_read_batch(batch, &count, &more); }
 		if (!rc && !count && k_uptime_get() - last_received > 200) { rc = -ETIMEDOUT; }
 		if (rc) {
-			recover_acquisition(&sample, rc);
+			bg_imu_recover_acquisition(&sample, rc);
 			if (k_uptime_get() - last_log >= 2000) {
 				LOG_WRN("FIFO invalid rc=%d; candidate invalidated, flushing/re-warming", rc);
 				last_log = k_uptime_get();
@@ -357,18 +354,18 @@ static void worker(void *a, void *b, void *c)
 		} else {
 			consecutive_errors = 0;
 			for (unsigned i = 0; i < count; ++i) {
-				process_sample(&sample, &batch[i]);
+				bg_imu_process_sample(&sample, &batch[i]);
 				last_received = sample.sampled_ms;
 			}
 		}
-		if (atomic_cas(&capture_requested, 1, 0)) { freeze_capture(&sample); }
+		if (atomic_cas(&capture_requested, 1, 0)) { bg_imu_freeze_capture(&sample); }
 		sample.fall_state = detector.state;
 		sample.fall_result = detector.result;
 		sample.candidates = detector.candidates;
 		sample.accepted = detector.accepted;
 		sample.rejected = detector.rejected;
 		sample.invalid = detector.invalid;
-		publish(&sample);
+		bg_imu_publish(&sample);
 		if (k_uptime_get() - last_log >= 2000) {
 			LOG_INF("IMU FIFO samples=%u motion=%s fall=%s errors=%u overflows=%u",
 					sample.samples, bg_motion_name(sample.motion), bg_fall_state_name(detector.state),
@@ -379,7 +376,7 @@ static void worker(void *a, void *b, void *c)
 	}
 }
 
-K_THREAD_DEFINE(bg_imu_thread, 3072, worker, NULL, NULL, NULL, 7, 0, 0);
+K_THREAD_DEFINE(bg_imu_thread, 3072, bg_imu_worker, NULL, NULL, NULL, 7, 0, 0);
 
 void bg_imu_start(void)
 {

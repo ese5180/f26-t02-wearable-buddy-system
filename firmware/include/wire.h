@@ -4,8 +4,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
-/* Wire boundary only; no transport or mutable service state. See firmware guide for offsets.
- * 只定义帧与编码校验，不承担传输、不持有服务状态；字段偏移见固件解释。 */
+/* Wire boundary only; no transport or mutable service state. See firmware guide for offsets. */
 enum { BG_PRESENCE_SIZE = 8, BG_RADIO_FRAME_SIZE = 12, BG_POSITION_FRAME_SIZE = 16,
 	BG_INCIDENT_POSITION_FRAME_SIZE = 18, BG_MAX_TAGS = 3 };
 enum bg_radio_type {

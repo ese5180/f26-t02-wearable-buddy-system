@@ -1,7 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
-/* Counselor-only presence state; fresh BLE sequences drive loss/recovery and queued queries.
- * 辅导员名单状态；以新 BLE 序号判断失联／恢复，再排队 LoRa 查询。
- */
+/* Counselor-only presence state; fresh BLE sequences drive loss/recovery and queued queries. */
 #include <zephyr/kernel.h>
 #include <zephyr/logging/log.h>
 #include "app_ble.h"
@@ -42,7 +40,7 @@ uint32_t bg_roster_known_mask(void)
 	return (uint32_t)atomic_get(&known_tags);
 }
 
-static struct heartbeat heartbeat_of(uint8_t tag)
+static struct heartbeat bg_roster_get_heartbeat(uint8_t tag)
 {
 	k_spinlock_key_t key = k_spin_lock(&heartbeat_lock);
 	struct heartbeat heartbeat = roster[tag].heartbeat;
@@ -52,11 +50,11 @@ static struct heartbeat heartbeat_of(uint8_t tag)
 
 int64_t bg_roster_last_seen(uint8_t tag)
 {
-	const struct heartbeat heartbeat = heartbeat_of(tag);
+	const struct heartbeat heartbeat = bg_roster_get_heartbeat(tag);
 	return heartbeat.seen ? heartbeat.received_ms : -1;
 }
 
-static bool parse_presence(struct bt_data *data, void *user_data)
+static bool bg_roster_parse_presence(struct bt_data *data, void *user_data)
 {
 	ARG_UNUSED(user_data);
 	struct bg_presence_frame frame;
@@ -76,11 +74,11 @@ static bool parse_presence(struct bt_data *data, void *user_data)
 	return false;
 }
 
-static void received(const bt_addr_le_t *addr, int8_t rssi, uint8_t type,
+static void bg_roster_on_advertisement(const bt_addr_le_t *addr, int8_t rssi, uint8_t type,
 		     struct net_buf_simple *data)
 {
 	ARG_UNUSED(addr); ARG_UNUSED(rssi); ARG_UNUSED(type);
-	bt_data_parse(data, parse_presence, NULL);
+	bt_data_parse(data, bg_roster_parse_presence, NULL);
 }
 
 int bg_roster_start(void)
@@ -96,7 +94,7 @@ int bg_roster_start(void)
 		.interval = BT_GAP_SCAN_FAST_INTERVAL,
 		.window = BT_GAP_SCAN_FAST_WINDOW,
 	};
-	int rc = bt_le_scan_start(&parameters, received);
+	int rc = bt_le_scan_start(&parameters, bg_roster_on_advertisement);
 	if (rc == 0) {
 		LOG_INF("Counselor BLE roster started: controller duplicate filtering OFF; demo timeout=%u ms; maintenance grace=%u s",
 			CONFIG_BUDDYGUARD_PRESENCE_TIMEOUT_MS,
@@ -109,7 +107,7 @@ void bg_roster_poll(void)
 {
 	for (uint8_t tag = 1; tag <= BG_MAX_TAGS; ++tag) {
 		struct member *m = &roster[tag];
-		const struct heartbeat heartbeat = heartbeat_of(tag);
+		const struct heartbeat heartbeat = bg_roster_get_heartbeat(tag);
 		if (!heartbeat.seen) {
 			continue;
 		}
@@ -127,7 +125,7 @@ void bg_roster_poll(void)
 			continue;
 		}
 		if (next == BG_APP_MISSING) {
-			if (heartbeat_of(tag).received_ms != heartbeat.received_ms) {
+			if (bg_roster_get_heartbeat(tag).received_ms != heartbeat.received_ms) {
 				continue;
 			}
 			atomic_inc(&missing_events);

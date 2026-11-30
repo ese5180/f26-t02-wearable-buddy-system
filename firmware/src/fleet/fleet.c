@@ -19,7 +19,7 @@ static atomic_t usb_host_active;
  * hardware version per tag lets ONE Memfault release hold the counselor image and
  * each tag's image, and update the whole system together. T01 keeps the original
  * string so its existing Memfault identity is unchanged.
- * 每枚标签的镜像不同：用各自的 hardware version，一个 release 就能同时更新全部设备。 */
+ */
 #if defined(CONFIG_BUDDYGUARD_COUNSELOR)
 #define BG_HW_VERSION "xiao-esp32s3-wio-counselor-v1"
 #elif CONFIG_BUDDYGUARD_TAG_ID == 1
@@ -60,8 +60,7 @@ bool bg_fleet_usb_host_active(void)
 
 void memfault_metrics_heartbeat_collect_data(void)
 {
-	/* Snapshot existing services; the SDK supplies CPU/heap/thread metrics.
-	 * 这里只补产品指标；不在 SDK 心跳回调里联网、等待或操作无线电。 */
+	/* Snapshot existing services; the SDK supplies CPU/heap/thread metrics. */
 	struct bg_radio_stats radio = bg_radio_get_stats();
 	struct bg_imu_snapshot imu = bg_imu_get();
 	bool usb = atomic_get(&usb_host_active) != 0;

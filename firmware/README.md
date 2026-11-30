@@ -1,5 +1,7 @@
 # Firmware source map / 固件学习入口
 
+[Companion guide / 模块与关键函数手册](../docs/FIRMWARE_COMPANION.md)
+
 Start with [main.c](src/main.c), then the interfaces under [include/](include/). Each service owns its state; the radio worker alone owns runtime LoRa hardware access. MCUboot is a pinned external workspace dependency, configured under [sysbuild/](sysbuild/) and [conf/](conf/).
 
 先读启动入口，再读头文件接口；各服务管理自己的状态，运行时只有 radio worker 操作 LoRa 硬件。MCUboot 是固定版本的外部工作区依赖，本目录保存它的项目配置。
@@ -8,10 +10,10 @@ Start with [main.c](src/main.c), then the interfaces under [include/](include/).
 
 | Topic / 内容 | Implementation / 实现 | Learning guide / 学习与复现 |
 |---|---|---|
-| BLE presence / 心跳 | [presence.c](src/ble/presence.c), [roster.c](src/roster/roster.c) | [中文](../docs/zh/FIRMWARE.md), [English](../docs/en/FIRMWARE.md) |
-| Web GATT and GPS roll call / 网页 GATT 与 GPS 点名 | [app_ble.c](src/ble/app_ble.c), [link.c](src/radio/link.c), [wire.c](src/protocol/wire.c) | [Web protocol / 网页接口](../docs/WEB_ROLL_CALL.md) |
-| LoRa receive/retry / 收发重试 | [link.c](src/radio/link.c), [exchange.c](src/radio/exchange.c), [history.c](src/radio/history.c) | [中文](../docs/zh/FIRMWARE.md#无线帧格式), [English](../docs/en/FIRMWARE.md#on-air-formats) |
-| Wire format / 帧格式 | [wire.c](src/protocol/wire.c), [wire.h](include/wire.h) | [中文字段表](../docs/zh/FIRMWARE.md#无线帧格式), [English fields](../docs/en/FIRMWARE.md#on-air-formats) |
+| BLE presence / 心跳 | [presence.c](src/communication/ble/presence.c), [roster.c](src/roster/roster.c) | [中文](../docs/zh/FIRMWARE.md), [English](../docs/en/FIRMWARE.md) |
+| Web GATT and GPS roll call / 网页 GATT 与 GPS 点名 | [app_ble.c](src/communication/ble/app_ble.c), [link.c](src/communication/lora/link.c), [wire.c](src/communication/protocol/wire.c) | [Web protocol / 网页接口](../docs/WEB_ROLL_CALL.md) |
+| LoRa receive/retry / 收发重试 | [link.c](src/communication/lora/link.c), [exchange.c](src/communication/lora/exchange.c), [history.c](src/communication/lora/history.c) | [中文](../docs/zh/FIRMWARE.md#无线帧格式), [English](../docs/en/FIRMWARE.md#on-air-formats) |
+| Wire format / 帧格式 | [wire.c](src/communication/protocol/wire.c), [wire.h](include/wire.h) | [中文字段表](../docs/zh/FIRMWARE.md#无线帧格式), [English fields](../docs/en/FIRMWARE.md#on-air-formats) |
 | Wio radio hardware / 硬件 | [wio_sx1262.c](src/drivers/wio_sx1262.c) | [Full setup / 完整搭建](../docs/en/GETTING_STARTED.md) |
 | Wio USER / 板载 SOS 和集合键 | [user_button.c](src/input/user_button.c), [roster.c](src/roster/roster.c) | [MVP handoff / 固件交接](../docs/MVP_HARDWARE.md) |
 | IMU / 运动采样 | [imu.c](src/sensors/imu.c), [motion.c](src/sensors/motion.c) | [中文](../docs/zh/IMU_LSM6DSO.md), [English](../docs/en/IMU_LSM6DSO.md) |

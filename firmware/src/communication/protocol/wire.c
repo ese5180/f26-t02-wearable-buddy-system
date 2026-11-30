@@ -1,7 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
-/* Pure byte encoding/validation; no radio hardware, scheduling or application state.
- * 只做字节编码与校验，不操作无线硬件、不调度、不持有业务状态。
- */
+/* Pure byte encoding/validation; no radio hardware, scheduling or application state. */
 #include <string.h>
 #include <zephyr/sys/byteorder.h>
 #include "wire.h"
@@ -45,20 +43,22 @@ bool bg_radio_frame_valid(const uint8_t *data, size_t size)
 		data[4] > 0 && data[4] <= BG_MAX_TAGS;
 }
 
-void bg_position_encode(uint8_t out[BG_POSITION_FRAME_SIZE], const struct bg_position_frame *p)
+/* Position packets share all bytes before the optional incident session. */
+static void bg_wire_encode_position(uint8_t *out, uint8_t type, const struct bg_position_frame *p)
 {
-	const uint8_t header[] = {'B', 'G', 1, BG_RADIO_POSITION, p->tag, p->age_s};
+	const uint8_t header[] = {'B', 'G', 1, type, p->tag, p->age_s};
+
 	memcpy(out, header, sizeof(header));
 	sys_put_le16(p->sequence, out + 6);
 	sys_put_le32((uint32_t)p->latitude_e7, out + 8);
 	sys_put_le32((uint32_t)p->longitude_e7, out + 12);
 }
 
-bool bg_position_decode(const uint8_t *data, size_t size, struct bg_position_frame *p)
+static bool bg_wire_decode_position(const uint8_t *data, size_t size, uint8_t type,
+				   size_t expected_size, struct bg_position_frame *p)
 {
-	if (!data || !p || size != BG_POSITION_FRAME_SIZE || data[0] != 'B' || data[1] != 'G' ||
-	    data[2] != 1 || data[3] != BG_RADIO_POSITION || data[4] == 0 ||
-	    data[4] > BG_MAX_TAGS) {
+	if (!data || !p || size != expected_size || data[0] != 'B' || data[1] != 'G' ||
+	    data[2] != 1 || data[3] != type || data[4] == 0 || data[4] > BG_MAX_TAGS) {
 		return false;
 	}
 	int32_t lat = (int32_t)sys_get_le32(data + 8);
@@ -73,25 +73,29 @@ bool bg_position_decode(const uint8_t *data, size_t size, struct bg_position_fra
 	return true;
 }
 
+void bg_position_encode(uint8_t out[BG_POSITION_FRAME_SIZE], const struct bg_position_frame *position)
+{
+	bg_wire_encode_position(out, BG_RADIO_POSITION, position);
+}
+
+bool bg_position_decode(const uint8_t *data, size_t size, struct bg_position_frame *position)
+{
+	return bg_wire_decode_position(data, size, BG_RADIO_POSITION, BG_POSITION_FRAME_SIZE, position);
+}
+
 void bg_incident_position_encode(uint8_t out[BG_INCIDENT_POSITION_FRAME_SIZE],
 	const struct bg_position_frame *position)
 {
-	bg_position_encode(out, position);
-	out[3] = BG_RADIO_INCIDENT_POSITION;
+	bg_wire_encode_position(out, BG_RADIO_INCIDENT_POSITION, position);
 	sys_put_le16(position->session, out + BG_POSITION_FRAME_SIZE);
 }
 
 bool bg_incident_position_decode(const uint8_t *data, size_t size, struct bg_position_frame *position)
 {
-	if (!data || size != BG_INCIDENT_POSITION_FRAME_SIZE || data[3] != BG_RADIO_INCIDENT_POSITION) {
+	if (!bg_wire_decode_position(data, size, BG_RADIO_INCIDENT_POSITION,
+				     BG_INCIDENT_POSITION_FRAME_SIZE, position)) {
 		return false;
 	}
-	uint8_t base[BG_POSITION_FRAME_SIZE];
-	memcpy(base, data, sizeof(base));
-	base[3] = BG_RADIO_POSITION;
-	if (!bg_position_decode(base, sizeof(base), position)) {
-		return false;
-	}
-	position->session = sys_get_le16(data + sizeof(base));
+	position->session = sys_get_le16(data + BG_POSITION_FRAME_SIZE);
 	return true;
 }
