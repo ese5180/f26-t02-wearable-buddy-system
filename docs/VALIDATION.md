@@ -1,6 +1,18 @@
 # Bench validation / 实板验证摘要
 
 
+## Memfault OTA on T01 and fall bench, 2026-11-29/30
+
+| Check | Observed result |
+| --- | --- |
+| Versions | C01 and T02 installed `1.6.27` over USB. T01 (`E0:72:A1:D9:84:08`) ran `1.6.23` with `wifi configured=0 … idle: not provisioned`; it had received the base OTA window (`window=77s`) but had no Wi-Fi profile. |
+| T01 provisioning | `tools/bg_wifi.py --device BG-T01` saved the AirPennNet-Device profile and Project Key and rebooted. |
+| T01 Wi-Fi OTA | Docked on USB (auto mode): `Wi-Fi telemetry upload: 29368 bytes`, then `Wi-Fi OTA 20% … 50%` of the 948.76 KiB `1.6.27` payload (release `1.6.27`, hardware `xiao-esp32s3-wio-tag-v1`, cohort `ab-a-control`). After the reboot Memfault showed BG-T01 `1.6.27`, "On Target Version", last check-in 2026-11-30 01:21:35 EST. |
+| Live fall, T02 | On battery, a fall on T02 raised the alarm on the Web page through C01; the T02 motor did not vibrate in that run. Later runs on `1.6.27` logged `FALL confirm started`, after 10 s `FALL confirm timeout: alert queue result=0`, then `INCIDENT position … fix=0 result=0` (indoors, no fix). |
+| Fall classifier | About 70 captures of tag-box drops from standing height, taps, gentle shakes and pick-ups on T02, replayed through the firmware detector. `1.6.26` caught 2 of 6 drops (a pick-up opened the window, the landing fell in the cooldown). `1.6.27` + `1.6.28` caught 6 of 6 drops (2.9–9.4 g) and 0 of 23 non-falls (1.2–2.1 g) in the normal profile, assuming the box lay still after each capture. Details in [FALL_DETECTION.md](FALL_DETECTION.md). |
+| LoRa | T01 STATUS every 10 s, ACKed at RSSI −17 to −32 dBm, SNR 12–13 dB on the bench. |
+| Web 1.6 | English-only page; browser suite (9 groups, mock C01) passed; live at `https://yunzhedeng.github.io/buddyguard-web/`. |
+
 ## Firmware 1.6.22 over Memfault Wi-Fi OTA, live, 2026-11-29
 
 C01, T01 and T02 images were built on the team Mac from `ad11dd1` plus

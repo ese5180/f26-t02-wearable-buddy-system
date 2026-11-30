@@ -1,126 +1,85 @@
 # BuddyGuard
 
-**Team Number: 02**
+**Team 02 · Jet2Holiday** · <https://github.com/ese5180/f26-t02-wearable-buddy-system>
 
-**Team Name: Jet2Holiday**
-
-| Team Member Name | Email Address |
+| Team member | Email |
 | --- | --- |
 | Siwei Lei | <laialex@engineering.upenn.edu> |
 | Rico Zhuang | <zzhuan13@engineering.upenn.edu> |
 | Yunzhe Deng | <deng1@engineering.upenn.edu> |
 | Yubin Guan | <guan1@engineering.upenn.edu> |
 
-**GitHub Repository URL:** <https://github.com/ese5180/f26-t02-wearable-buddy-system>
+BuddyGuard helps camp counselors notice when a camper falls behind, presses for help or may have fallen. Campers wear a screen-free wrist tag. The counselor carries a small gateway (C01) and sees every tag on a phone web page. Nothing in the field needs cellular or Wi-Fi. [Concept, users and rental model](docs/CONCEPT.md)
 
-BuddyGuard helps camp counselors notice when a camper falls behind or may need help. Campers wear screen-free tags. The counselor carries C01, which scans the tags' BLE heartbeats, uses LoRa P2P for field messages, and connects locally to the counselor's web interface over BLE. C01 can use Wi-Fi at base for device diagnostics and signed updates. See the [refined concept](docs/CONCEPT.md).
+## What we built
 
-## MVP status / 当前进度
+**Hardware.** Every board is a Seeed XIAO ESP32-S3 with a Wio-SX1262 LoRa radio. Tags add an LSM6DSO IMU, an L76K GPS, a DRV2605L haptic driver with a vibration motor, a USER button and a LiPo battery. C01 has the same radio, GPS and motor.
 
-| Device or path | Latest verified result |
+**Firmware.** One Zephyr application with two roles (tag, counselor), booted by MCUboot. Only images signed with the Team 2 ECDSA P-256 key boot.
+
+**How the pieces talk.**
+
+- **BLE presence.** Tags advertise a heartbeat. C01 marks a tag Missing when it stops (limit 11 s).
+- **LoRa P2P (915 MHz).** Tags send a status frame every 10 s. SOS, Possible Fall, roll call, gather and position replies are acknowledged and retried up to 3 times, with duplicate suppression.
+- **BLE to the web page.** C01 talks to the counselor's phone over an encrypted, bonded link.
+- **Wi-Fi at base only.** Boards reach Memfault over HTTPS for diagnostics and signed OTA when docked on USB or when the counselor presses **Base OTA mode**.
+
+**Features.**
+
+- **SOS.** Long press on the tag. The alert goes to C01, C01 vibrates, and the web page raises a full-screen alarm with the tag's last position.
+- **Fall detection.** The IMU runs at 104 Hz. A possible fall needs an impact of at least 2.5 g, plus free fall or fast rotation, then about 2 s of stillness after the last impact. The tag then vibrates for 10 s so the camper can cancel with the button. If not cancelled, it sends the alert and its position.
+- **Missing.** When BLE heartbeats stop, C01 checks over LoRa whether the tag still answers and asks for its position. It reports Recovered when the heartbeat returns.
+- **Roll call and gather.** Roll call asks every tag for one GPS position. Gather makes one tag vibrate.
+- **Web client.** [yunzhedeng.github.io/buddyguard-web](https://yunzhedeng.github.io/buddyguard-web/) runs in Android Chrome. It shows a map, alarms, roll call, gather, the counselor's own GPS and base OTA mode. It works offline once opened.
+- **Fleet (Memfault).** Version, metrics, reboot reasons and coredumps upload at base. One release holds an image per board, and activation by cohort decides who updates.
+- **Self-recovery.** A watchdog reboots the MCU if the LoRa, IMU or system threads stall. The firmware recovers a stuck I²C bus and keeps unsent alerts across the reset.
+
+## Demo versions
+
+| Item | Version |
 | --- | --- |
-| **T01 · `1.6.18`** | Signed image confirmed. The FIFO fall detector, repeated local vibration, physical USER cancellation, fall-packet timeout and manual SOS were exercised. The detector observes for 3 s and requires the last 2 s to be still. The tag then gives the wearer 10 s to cancel. / 签名版已确认。实测短按取消、超时报疑似摔倒和长按 SOS。 |
-| **C01 · `1.6.20`** | Signed image confirmed. Rebooted into Web BLE advertising with two saved bonds and Wi-Fi configuration intact. On `1.6.19`, four physical motor cues and LoRa's three-attempt no-reply path passed single-board testing. / 新版已确认，保留配对与 Wi-Fi 设置。旧版单板已验证短振队列和三次查询上限。 |
-| **T01 → C01 → Web** | One-tag check-in was visible on the Web with C01 `1.6.19` and T01 `1.6.18` after exiting tag maintenance. Web roll-call GPS passed on `1.6.16`; earlier bench runs also verified gathering and status recovery. / 已看到单标签上线，早期版本已走通网页点名定位、集合和签到恢复。 |
-| **Wi-Fi fleet · `1.6.22`** | One Memfault release carries the C01, T01 and T02 images (per-tag hardware versions). C01 downloaded, swapped and confirmed 1.6.22 over Wi-Fi; T02 reports to Memfault. The Web **基地 OTA 模式** button opened Wi-Fi on C01 and, over LoRa, on T02. Rollback of a faulty image over Wi-Fi remains to be tested. / 一个 release 同时包含三块板的镜像；C01 已经通过 Wi-Fi OTA 升级到 1.6.22；网页按钮经 LoRa 打开了 T02 的 Wi-Fi。Wi-Fi 回滚待测。 |
+| C01, T01, T02 firmware | `1.6.27` (T01 updated from `1.6.23` by Memfault Wi-Fi OTA on 2026-11-30) |
+| Web client | `web 1.6` (English) |
+| OTA demo build | `1.6.28`: signed images for C01, T01 and T02, not yet released. Its one change: the fall decision waits 1 s longer for a bouncing landing. |
 
-See the [bench evidence](docs/VALIDATION.md), [fall-confirmation design](docs/FALL_DETECTION.md) and [C01 BLE recovery procedure](docs/WEB_ROLL_CALL.md#c01-connect-and-recover-1620).
+## Demo flow
 
-## Start here
+1. Open the web page on the phone and press **Connect C01**. The tags show **Online**.
+2. **SOS.** Long-press USER on a tag. C01 vibrates and the page shows the alarm. **Got it** and **Resolved** are sent back to C01.
+3. **Fall.** Drop the tag, or press **Simulate fall (F)** on the page. The tag vibrates for 10 s; press USER to cancel, or wait for the alarm and position.
+4. **Missing.** Switch a tag off. It turns Missing within 11 s, C01 queries it over LoRa, and it shows Recovered when it is back on.
+5. **Roll call and gather** from the page.
+6. **OTA.** Create Memfault release `1.6.28` with the three signed images and activate it, then press **Base OTA mode**. The boards download over Wi-Fi, verify the signature, reboot and report `1.6.28`.
 
-- [Concept and rental model](docs/CONCEPT.md) distinguishes the tested bench demo, the paid pilot kit and the commercial group kit.
-- [Project stages and deliverables](docs/PROJECT_LOG.md) covers sections 3.1 through 3.13 and links to the available work.
-- [Documentation index](docs/README.md) lists the English and Chinese setup, firmware and demo guides.
-- [Firmware source map](firmware/README.md) links each feature to its code and build configuration.
-- [Bench validation](docs/VALIDATION.md) records the exact versions and tests for one tag and one counselor.
-- [Web client](web/README.md) is the counselor's computer view of C01 over Web Bluetooth: map, alarms, roll call and gather.
+## Tests completed
 
-## MVP demo / 演示入口
-
-Use the [MVP hardware guide](docs/MVP_HARDWARE.md) to build both roles. Serve [web/index.html](web/README.md#run) from `127.0.0.1` in Chrome and click **连接 C01**. The page subscribes to Event, sends SYNC and unlocks roll call and gather after SYNC_DONE; it reconnects on its own after a drop. For roll call, get a fresh tag GPS fix, click once and check the marker's last-fix time. The C01 USB command `bg locate` exercises the same LoRa path.
-
-### Location triggers / 定位发送条件
-
-GPS reports are event-triggered. The tag sends a position over LoRa to C01, and C01 forwards it to the Web client over BLE. Routine BLE check-ins report presence. / 平时用 BLE 心跳签到。以下四种事件触发 GPS，通过 LoRa 回传给 C01，再由 C01 通过 BLE 更新网页。
-
-| Trigger / 触发事件 | Expected behavior / 行为 | Status / 进度 |
+| Date | What was tested | Result |
 | --- | --- | --- |
-| Possible fall / 疑似摔倒 | The tag sends the fall alert and its available GPS position. / 标签发出疑似摔倒告警，并回传可用位置。 | T01 confirmation and post-ACK GPS implemented in 1.6.18. C01/Web integration pending. / 标签端已实现，待 C01 和网页联测。 |
-| Missing check-in / 丢签到 | When BLE heartbeats time out, C01 requests the missing tag's position over LoRa. / BLE 心跳超时后，C01 用 LoRa 向对应标签查位置。 | C01 queries location after a reply to the LoRa status query. Live tag/Web verification remains open. / C01 已实现查状态后查位置，待实板和网页联测。 |
-| Web roll call / 网页点名 | C01 asks each enrolled tag for one position per roll call. / C01 逐个向已登记标签查一次位置。 | Verified with T01 and C01. / 单标签实测通过。 |
-| Manual SOS / 手动 SOS | The tag sends the SOS and its available GPS position. / 标签发出手动 SOS，并回传可用位置。 | T01 SOS transmission is verified on 1.6.18. The paired alert-and-position path still needs a latest-build end-to-end test. / 标签端已测发包，告警和定位联动待验收。 |
+| 2026-11-30 | Memfault Wi-Fi OTA on T01 over AirPennNet-Device | `1.6.23` → `1.6.27` downloaded, signature-checked, rebooted and confirmed; Memfault shows "On Target Version" |
+| 2026-11-29 | Memfault Wi-Fi OTA on C01, one release for all boards | `1.6.20` → `1.6.22` downloaded, swapped and confirmed |
+| 2026-11-29/30 | Base OTA mode button | Opened Wi-Fi on C01 and, over LoRa, on T02 (11-29) and T01 (11-30) |
+| 2026-11-29 | Web ↔ C01, live | Encrypted pairing and sync. SOS alarm with seen/resolved. Missing after 9.5 s (limit 11 s) with LoRa reachability and recovery. Roll call. Alerts sent while the page was offline appeared after reconnect. |
+| 2026-11-29 | Live fall on T02 | The fall alarm reached the web page through C01. On `1.6.27` the logs show the 10 s countdown, the LoRa alert and the position (no GPS fix indoors). |
+| 2026-11-29 | Fall classifier on the bench | About 70 IMU captures of drops, taps, shakes and pick-ups, replayed through the firmware detector. `1.6.26` caught 2 of 6 drops. With `1.6.27` + `1.6.28` the replay catches 6 of 6 drops (2.9–9.4 g) and none of 23 taps, shakes or pick-ups (1.2–2.1 g) in the normal profile. |
+| 2026-11-29 | Fall confirmation on T01 (`1.6.18`) | Button cancel 4 of 4. Timeout sent Possible Fall 3 of 3. Long-press SOS sent. |
+| 2026-11-29 | C01 haptics and LoRa retries (`1.6.19`) | Four queued motor cues felt. A query to an absent tag stopped after 3 attempts. |
+| 2026-11-22 | Web roll call with GPS | Tag position updated on the map |
+| 2026-11-11 | Power (PPK2, tag) | 63.2 mA average at 80 MHz, 15.5 % less than at 240 MHz |
+| 2026-11-08 | Fleet diagnostics and A/B cohort rollout | Metrics, reboot reasons and symbolized coredumps in Memfault. A release reached only its target cohort. |
+| Every build | Host tests and browser tests | Detector, FIFO and protocol tests pass under UBSan. The web suite (9 groups, mock C01) passes. |
 
-Send the alert promptly while obtaining location. When a fresh fix or LoRa reply is unavailable, keep the last received location and timestamp visible and show the outcome. / 告警先发，定位有结果再更新。无新定位或无回包时，网页保留最近位置和时间，并显示本次结果。
-
-**C01 vibration and alerts · 1.6.19.** The counselor queues a local pulse for each new SOS, Possible Fall or first Missing transition. Missing triggers a LoRa reachability query and a position request if the tag replies. The BLE service publishes separate reachability, position and alert lifecycle events. / C01 对这三类新告警本地短振，丢签到先查 LoRa 状态，再查可达标签的位置。网页接口已补，联测状态见 [验收清单](docs/MVP_CHECKOFF.md)。
-
-### Next steps / 后续工作
-
-Complete the [3.11 MVP checkoff checklist](docs/MVP_CHECKOFF.md) before marking the demo ready. The checklist maps the implementation and bench tests to HRS/SRS and records the submission steps. / 按 [3.11 完成与验收清单](docs/MVP_CHECKOFF.md) 联调、实测和提交。
-
-- Provision T02 and T03, run the 30-minute three-tag offline test, and verify LoRa when a tag stops checking in or two tags send SOS during roll call. / 完成三标签离线联测，覆盖丢签到和双标签并发 SOS。
-- Reuse the old bond on C01 `1.6.20` and verify encrypted Event subscription and SYNC. Then test the live SOS, fall and missing alerts from radio receipt through C01 vibration, location result and Web display. / 先验收新版旧配对重连，再联测三类告警、短振和定位。
-- Verify signed Wi-Fi OTA through Memfault at base. Disconnect the Web BLE session before updating C01, then reconnect after confirmation. Publish the matching firmware, Web entry point and README, then submit the README PDF to Gradescope. / 基地通过 Memfault 做 Wi-Fi 签名更新。C01 更新前断开网页 BLE，确认新版本后重新连接。更新 GitHub 后从同一版 README 导出 PDF 提交。
-
-## Rental estimates / 当前估价
-
-Prices are modeled per summer quarter. Amounts are in USD.
-
-| Offer | Kit | Modeled rental |
-| --- | --- | ---: |
-| Paid pilot | 3 tags and 1 counselor unit | $199 + $15 shipping |
-| Standard | 8 tags and 1 counselor unit | $649 + shipping at cost |
-| Multi-kit reservation | 3+ standard kits reserved in advance by one operator | $599 per kit + shipping at cost |
-
-The existing BOM estimates $258.12 in materials for a pilot kit and $605.83
-for an eight-tag kit at single-unit prices. It still includes the earlier
-counselor LCD assumption. Reconcile that line with the current Web and motor
-design before updating costs. The $650 finished standard-kit cost is a
-model target. The model estimates 1.71 years to pay back at $649 and 75%
-summer utilization, assuming $40 in annual cloud cost per owned kit.
-Demand, eight-tag capacity, finished-kit costs and commercial cloud pricing
-still need validation. [BOM assumptions](docs/CONCEPT.md#383-hardware-bom) · [Financial model](docs/CONCEPT.md#385-financial-model)
-
-## 3.6 Fleet Management submission
-
-[English README](docs/submissions/3.6-fleet-management/README.md) · [PDF export](docs/submissions/3.6-fleet-management/README.pdf)
-
-The submission covers Memfault version reporting, signed Wi-Fi OTA, coredumps, reboot reasons, Zephyr and BuddyGuard metrics, USB host activity, and the 60 s versus 15 s A/B rollout. Start with the [English Fleet guide](docs/en/FLEET_MANAGEMENT.md) or [中文操作指南](docs/zh/FLEET_MANAGEMENT.md) to reproduce it.
-
-## 3.7 Closing the Loop submission
-
-[Closed-loop README](docs/closed-loop/README.md) · [Impact pass test](docs/closed-loop/impact-pass-test.md) · [Low-power pass test](docs/closed-loop/lowpower-pass-test.md)
-
-The team used [closed-loop-starter](https://github.com/SolidPD/closed-loop-starter) to define pass conditions, build, flash and measure two tag features. **Impact → automatic SOS** (`--imu`) queues a LoRa SOS after a sudden acceleration change of 1000 mg or more. The standalone IMU bench build pulses D0 for the Saleae. The GPS roll-call build reserves D0 for L76K wake-up. **Low-power profile** (`--low-power`) sets an 80 MHz CPU clock and was measured against the 240 MHz build with the PPK2.
+Full logs and conditions: [bench validation](docs/VALIDATION.md) · [fall detection design](docs/FALL_DETECTION.md) · [closed-loop tests](docs/closed-loop/README.md)
 
 ## Build and run
 
-Follow [Getting started](docs/en/GETTING_STARTED.md) or [中文复现](docs/zh/GETTING_STARTED.md) to set up native macOS, Python 3.12, west 1.5.0 and Zephyr SDK 1.0.1. The board target is `xiao_esp32s3/esp32s3/procpu`, with dependencies pinned in [west.yml](west.yml).
-
-| Build profile | What it enables |
-| --- | --- |
-| `--role tag` / `--role counselor` | BLE presence, LoRa P2P and role-specific application behavior |
-| `--imu` | Optional LSM6DSO on a tag, with FIFO-based possible-fall detection |
-| `--gnss` | L76K receive and GPS fix status on either role |
-| `--tag-position` | Tag only, with `--gnss`. Replies to LoRa roll-call requests and follows acknowledged alerts with available position |
-| `--haptics` | DRV2605L motor on either role. Tags vibrate for GATHER or fall confirmation; C01 vibrates for field alerts |
-| `--wifi` | MVP update profile for both roles. Enables Memfault diagnostics and signed Wi-Fi OTA at base |
-| `--fleet` | Memfault diagnostics with a USB host gateway when used without `--wifi` |
-| `--serial-recovery` | Optional MCUboot recovery over UART |
-| `--low-power` | Closed-loop low-power profile: 80 MHz CPU |
-
-Build and sign with [scripts/build.py](scripts/build.py). Existing team boards use the Team 2 signing identity. Runtime Wi-Fi credentials and private signing keys are kept outside the repository. See the setup guides before provisioning a board.
-
-## Repository layout
+Set up with [Getting started](docs/en/GETTING_STARTED.md) ([中文](docs/zh/GETTING_STARTED.md)) and wire and flash with the [MVP hardware guide](docs/MVP_HARDWARE.md). Build and sign with [scripts/build.py](scripts/build.py), for example `--role tag --tag-id 1 --imu --gnss --haptics --tag-position --wifi --low-power`. Wi-Fi credentials are provisioned once per board with [tools/bg_wifi.py](tools/bg_wifi.py). Credentials and the private signing key stay outside the repository.
 
 | Path | Contents |
 | --- | --- |
-| [firmware/](firmware/) | Zephyr application, board configuration and MCUboot configuration |
-| [scripts/](scripts/) | Build, flash backup, initial provisioning and recovery bootloader install |
-| [tools/](tools/) | BLE update, serial console, Wi-Fi provisioning, USB telemetry gateway and UART recovery |
-| [tests/](tests/) | Host tests for fall detection and protocol; browser tests for the Web client |
-| [web/](web/) | Counselor Web client (Web Bluetooth to C01) |
-| [docs/](docs/) | Project timeline, setup and implementation guides, validation and submissions |
-| [keys/](keys/) and [patches/](patches/) | Team public verification key and dependency patches |
+| [firmware/](firmware/) | Zephyr application and MCUboot configuration ([source map](firmware/README.md)) |
+| [web/](web/) | Counselor web client |
+| [scripts/](scripts/), [tools/](tools/) | Build, provisioning, serial console, fleet tools |
+| [tests/](tests/) | Host tests and browser tests |
+| [docs/](docs/) | Concept, validation, guides and course submissions ([index](docs/README.md), [project log](docs/PROJECT_LOG.md)) |
 
-See the [project log](docs/PROJECT_LOG.md) for the course milestones and submission links.
+Earlier course submissions: [3.6 Fleet Management](docs/submissions/3.6-fleet-management/README.md) · [3.7 Closing the Loop](docs/closed-loop/README.md)
