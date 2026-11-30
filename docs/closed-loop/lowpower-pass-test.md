@@ -36,6 +36,8 @@ flashed over BLE: `FLASH OK: 1.6.6 running and confirmed`. Both PPK2 runs used t
 USB unplugged, 3300 mV into 3V3, `bg_ppk2_steady.py 3300 320 60`, tag lying still, counselor C01 on a phone
 charger within 1 m.
 
+![Tag current before and after, 60 s window after the 320 s settle](captures/lowpower-before-after.png)
+
 | | Before (1.6.4, 240 MHz) | After (1.6.6, 80 MHz) |
 | --- | --- | --- |
 | Average current | **74.881 mA** | **63.243 mA** |
