@@ -2,6 +2,7 @@
 /* Single runtime radio owner: queue, scheduler and packet dispatch.
  * 唯一运行期无线硬件使用者；重试和去重策略分别交给 exchange/history。 */
 #include <errno.h>
+#include <string.h>
 #include <zephyr/kernel.h>
 #include <zephyr/logging/log.h>
 #include <zephyr/random/random.h>
@@ -16,8 +17,12 @@
 #include "radio_history.h"
 #include "haptics.h"
 #include "imu.h"
+#include "liveness.h"
 #include "roster.h"
 #include "wifi_fleet.h"
+#if defined(CONFIG_SETTINGS)
+#include <zephyr/settings/settings.h>
+#endif
 
 LOG_MODULE_REGISTER(bg_lora, LOG_LEVEL_INF);
 
@@ -52,6 +57,46 @@ enum counter {
 	RX_DUPLICATES, QUERIES_RECEIVED, REPLIES_RECEIVED, QUEUE_DROPS, COUNTER_COUNT,
 };
 static atomic_t counters[COUNTER_COUNT];
+
+/* Alerts the user raised that have not finished an exchange yet (bit0 SOS, bit1
+ * POSSIBLE_FALL). Repeats of a waiting alert are merged, so the urgent queue holds
+ * at most one per type; the mask is saved if the MCU must reset and resent at boot. */
+static atomic_t alert_unsent, alerts_waiting[2], resend_at_boot;
+
+static unsigned alert_index(uint8_t type) { return type == BG_RADIO_SOS ? 0 : 1; }
+
+static void alert_finished(uint8_t type)
+{
+	unsigned i = alert_index(type);
+	if (atomic_get(&alerts_waiting[i]) == 0) {
+		atomic_clear_bit(&alert_unsent, i);
+	}
+}
+
+void bg_radio_save_unsent_alerts(void)
+{
+	uint8_t mask = (uint8_t)atomic_get(&alert_unsent);
+	int rc = 0;
+#if defined(CONFIG_SETTINGS)
+	if (mask) {
+		rc = settings_save_one("bg_lora/unsent", &mask, sizeof(mask));
+	}
+#endif
+	LOG_WRN("Unsent alerts before reset: mask=0x%02x saved_rc=%d", mask, rc);
+}
+
+#if defined(CONFIG_SETTINGS) && !defined(CONFIG_BUDDYGUARD_COUNSELOR)
+static int load_unsent(const char *key, size_t len, settings_read_cb read, void *arg)
+{
+	uint8_t mask;
+	if (strcmp(key, "unsent") || len != sizeof(mask) || read(arg, &mask, sizeof(mask)) != sizeof(mask)) {
+		return -EINVAL;
+	}
+	atomic_set(&resend_at_boot, mask & 0x3);
+	return 0;
+}
+SETTINGS_STATIC_HANDLER_DEFINE(bg_lora, "bg_lora", NULL, load_unsent, NULL, NULL);
+#endif
 
 static void make_frame(uint8_t *frame, uint8_t type, uint8_t tag, uint16_t seq)
 {
@@ -109,6 +154,9 @@ static void transmit_due(uint32_t now)
 		atomic_inc(&counters[TX_EXHAUSTED]);
 		LOG_WRN("Delivery unconfirmed tag=T%02u type=%u seq=%u after %u attempts",
 			frame[4], frame[3], seq, exchange.attempts);
+		if (bg_radio_is_alert(frame[3])) {
+			alert_finished(frame[3]);
+		}
 		report_timeout(frame);
 		app_request = 0;
 		return;
@@ -240,6 +288,9 @@ static void dispatch(uint8_t *frame, int16_t rssi, int8_t snr)
 	bool was_active = exchange.active;
 	if (bg_radio_exchange_accept(&exchange, frame, BG_RADIO_FRAME_SIZE)) {
 		atomic_inc(&counters[TX_COMPLETED]);
+		if (bg_radio_is_alert(exchange.frame[3])) {
+			alert_finished(exchange.frame[3]);
+		}
 		if (IS_ENABLED(CONFIG_BUDDYGUARD_TAG_POSITION) && bg_radio_is_alert(exchange.frame[3])) {
 			incident_sequence = seq;
 			/* Allow the peer to switch its radio back to RX after its ACK. */
@@ -335,6 +386,9 @@ static void expire_incident_positions(int64_t now)
 static void begin_request(const struct request *r, uint32_t now)
 {
 	uint8_t frame[BG_RADIO_FRAME_SIZE];
+	if (bg_radio_is_alert(r->type)) {
+		atomic_dec(&alerts_waiting[alert_index(r->type)]);
+	}
 	make_frame(frame, r->type, r->tag, ++next_sequence);
 	if (r->type == BG_RADIO_WIFI_WINDOW) {
 		frame[9] = r->arg;
@@ -357,6 +411,20 @@ static void worker(void *a, void *b, void *c)
 	uint32_t next_status = (uint32_t)k_uptime_get() + 3000;
 	uint8_t locate_mask = 0;
 	for (;;) {
+		bg_live_kick(BG_LIVE_LORA);
+		if (bg_live_lora_hang_requested()) {
+			LOG_ERR("TEST: LoRa thread blocking forever (bg live hang lora)");
+			k_sleep(K_FOREVER);
+		}
+		atomic_val_t resend = atomic_clear(&resend_at_boot);
+		if (resend) {
+			LOG_WRN("Resending alerts left unsent before the last reset: mask=0x%02x", (unsigned)resend);
+#if defined(CONFIG_SETTINGS)
+			(void)settings_delete("bg_lora/unsent");
+#endif
+			if (resend & BIT(0)) { (void)bg_radio_sos(); }
+			if (resend & BIT(1)) { (void)bg_radio_possible_fall(); }
+		}
 		int64_t uptime = k_uptime_get();
 		uint32_t now = (uint32_t)uptime;
 		uint8_t frame[BG_INCIDENT_POSITION_FRAME_SIZE];
@@ -459,16 +527,34 @@ static int enqueue(uint8_t type, uint8_t tag, uint32_t request_id)
 	return enqueue_request((struct request){.app_request = request_id, .type = type, .tag = tag});
 }
 
+static int enqueue_alert(uint8_t type)
+{
+	if (IS_ENABLED(CONFIG_BUDDYGUARD_COUNSELOR)) {
+		return -EINVAL;
+	}
+	unsigned i = alert_index(type);
+	atomic_set_bit(&alert_unsent, i);
+	if (atomic_get(&alerts_waiting[i]) > 0) {
+		/* One waiting frame per type already carries this alert to C01. */
+		LOG_INF("Alert type=%u already waiting to send; merged", type);
+		return 0;
+	}
+	atomic_inc(&alerts_waiting[i]);
+	int rc = enqueue(type, CONFIG_BUDDYGUARD_TAG_ID, 0);
+	if (rc) {
+		atomic_dec(&alerts_waiting[i]);
+	}
+	return rc;
+}
+
 int bg_radio_possible_fall(void)
 {
-	return IS_ENABLED(CONFIG_BUDDYGUARD_COUNSELOR) ? -EINVAL :
-		enqueue(BG_RADIO_POSSIBLE_FALL, CONFIG_BUDDYGUARD_TAG_ID, 0);
+	return enqueue_alert(BG_RADIO_POSSIBLE_FALL);
 }
 
 int bg_radio_sos(void)
 {
-	return IS_ENABLED(CONFIG_BUDDYGUARD_COUNSELOR) ? -EINVAL :
-		enqueue(BG_RADIO_SOS, CONFIG_BUDDYGUARD_TAG_ID, 0);
+	return enqueue_alert(BG_RADIO_SOS);
 }
 
 static int enqueue_counselor_request(uint8_t type, uint8_t tag, uint32_t request)

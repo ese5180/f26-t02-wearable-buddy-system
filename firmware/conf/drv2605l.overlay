@@ -3,6 +3,8 @@
 	haptics_motor: drv2605@5a {
 		compatible = "ti,drv2605";
 		reg = <0x5a>;
+		/* Initialized by haptics.c once the chip answers, not once at boot. */
+		zephyr,deferred-init;
 		actuator-mode = "ERM";
 		/* The Zephyr driver maps these to the bench-tested 0x8d/0x8c. */
 		vib-rated-mv = <3100>;

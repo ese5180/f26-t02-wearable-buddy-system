@@ -6,6 +6,8 @@
 int bg_radio_init(void);
 int bg_radio_sos(void);
 int bg_radio_possible_fall(void);
+/* Before a watchdog reset: persist SOS/fall alerts that never finished (resent at boot). */
+void bg_radio_save_unsent_alerts(void);
 int bg_radio_query(uint8_t tag);
 int bg_radio_find_missing(uint8_t tag, uint32_t alert_id);
 int bg_radio_gather(uint8_t tag);

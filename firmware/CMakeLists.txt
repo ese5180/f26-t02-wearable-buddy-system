@@ -23,6 +23,7 @@ target_sources(app PRIVATE
   src/input/user_button.c
   src/input/fall_alert.c
   src/update/health.c
+  src/update/liveness.c
   src/protocol/wire.c
   src/sensors/gnss.c
   src/sensors/fall_detection.c

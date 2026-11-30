@@ -11,6 +11,7 @@
 #include "gnss.h"
 #include "wifi_fleet.h"
 #include "imu.h"
+#include "liveness.h"
 #include "presence.h"
 #include "radio_link.h"
 #include "roster.h"
@@ -43,8 +44,17 @@ int main(void)
 	bg_imu_start();
 	bg_gnss_start();
 	bg_health_begin();
+	bg_live_start();
 	bg_wifi_start();
 	for (;;) {
+		int stalled = bg_live_stalled();
+		if (stalled >= 0) {
+			/* A blocked LoRa/IMU thread or work queue: let the hardware WDT reset us. */
+			bg_live_trip(stalled);
+			bg_health_cycle(false, false);
+			k_sleep(K_SECONDS(1));
+			continue;
+		}
 		bg_fleet_poll();
 		bg_roster_poll();
 		bg_app_poll();

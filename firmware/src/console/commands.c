@@ -14,6 +14,7 @@
 #include "alert_cue.h"
 #include "radio_link.h"
 #include "imu.h"
+#include "liveness.h"
 #include "gnss.h"
 #include "haptics.h"
 #include "wire.h"
@@ -144,6 +145,14 @@ static int cmd_bg(const struct shell *shell, size_t argc, char **argv)
 		shell_print(shell, "cue queue result=%d", rc);
 		return rc;
 	}
+	if (!strcmp(argv[1], "haptics") && argc == 2) {
+		struct bg_haptics_info h = bg_haptics_probe();
+		shell_print(shell, "haptics i2c_rc=%d status=0x%02x chip_id=%u zephyr_init=%d path=%s probes=%u",
+			h.i2c_rc, h.status, h.chip_id, h.init_rc,
+			h.path == BG_HAPTICS_ZEPHYR ? "zephyr" : h.path == BG_HAPTICS_DIRECT ? "direct" : "none",
+			h.probes);
+		return 0;
+	}
 	if (!strcmp(argv[1], "vibrate") && argc == 2) {
 		int rc = bg_haptics_play();
 		shell_print(shell, "vibrate start result=%d", rc);
@@ -173,6 +182,23 @@ static int cmd_bg(const struct shell *shell, size_t argc, char **argv)
 		}
 		bg_presence_heartbeat(!strcmp(argv[2], "on"));
 		shell_print(shell, "Heartbeat %s", argv[2]);
+		return 0;
+	}
+	if (!strcmp(argv[1], "live")) {
+		/* bg live: progress age per supervised thread. bg live hang lora: test self-reset. */
+		if (argc == 4 && !strcmp(argv[2], "hang") && !strcmp(argv[3], "lora")) {
+			bg_live_hang_lora();
+			shell_print(shell, "LoRa thread will block; MCU should reset within %d s",
+				CONFIG_BUDDYGUARD_STALL_SECONDS + 10);
+			return 0;
+		}
+		if (argc != 2) {
+			return -EINVAL;
+		}
+		for (int id = 0; id < BG_LIVE_COUNT; ++id) {
+			shell_print(shell, "live %s age_ms=%lld limit_ms=%lld", bg_live_name(id),
+				bg_live_age_ms(id), bg_live_limit_ms(id));
+		}
 		return 0;
 	}
 	if (!strcmp(argv[1], "reboot") && argc == 2) {

@@ -167,6 +167,16 @@ config BUDDYGUARD_CONFIRM_AFTER_SECONDS
 	range 5 300
 	default 15
 
+config BUDDYGUARD_STALL_SECONDS
+	int "Reset the MCU when a supervised thread stalls this long"
+	range 10 300
+	default 30
+	help
+	  The LoRa worker, the IMU worker and the system work queue report progress
+	  every loop. If one of them has not reported for this many seconds, the
+	  main loop stops feeding the hardware watchdog (8 s), so the MCU resets by
+	  itself. Unsent SOS / possible-fall alerts are saved and resent after boot.
+
 config BUDDYGUARD_MAINTENANCE_SECONDS
 	int "Initial laboratory BLE maintenance window"
 	range 0 600

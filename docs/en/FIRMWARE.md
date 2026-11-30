@@ -60,7 +60,11 @@ flowchart TD
 3. On an unconfirmed fault-test build, it deliberately stops here without feeding WDT. Otherwise it starts the optional IMU worker, the healthy-runtime timer and the optional Wi-Fi service.
 4. Every two seconds it polls the roster, increments the BLE presence sequence and updates advertising. Advertising errors reset the healthy window and withhold the watchdog feed. On successful cycles, it may confirm the image after **15 seconds**, then feeds WDT.
 
-A healthy cycle means these startup checks and BLE loop are working. It does **not** prove successful LoRa delivery, correct sensor data or supervision safety. Image confirmation also requires the demo heartbeat enabled. Disabling heartbeat does not itself reset the healthy timer; this preserves the prior implementation. The watchdog only monitors the main loop, not independent progress of every worker.
+A healthy cycle means these startup checks and BLE loop are working. It does **not** prove successful LoRa delivery, correct sensor data or supervision safety. Image confirmation also requires the demo heartbeat enabled. Disabling heartbeat does not itself reset the healthy timer; this preserves the prior implementation.
+
+**Thread liveness (1.6.25).** The LoRa worker, the IMU worker and the system work queue each report progress every loop (`src/update/liveness.c`). If one of them has not reported for `CONFIG_BUDDYGUARD_STALL_SECONDS` (default 30 s), the main loop logs `STALL: <thread> ...`, saves any SOS / possible-fall alert that never finished an exchange (`bg_lora/unsent` in settings), marks the Memfault reboot reason and stops feeding the watchdog, so the MCU resets itself within 8 s. After boot the LoRa worker resends the saved alerts. This was added after a tag whose LoRa worker stopped inside the Zephyr radio driver kept running for minutes with SOS and fall alerts stuck in its queue. Repeated alerts of the same type are merged while one is still waiting, so the urgent queue never fills with copies. `bg live` shows each thread's age; `bg live hang lora` blocks the LoRa loop on purpose to test the reset.
+
+**I2C recovery (1.6.25).** The LSM6DSO and the DRV2605 share I2C0. A slave interrupted mid-byte (shock on the wiring, MCU reset during a transfer) can hold SDA low; an MCU reset does not clear it because the slaves stay powered. After ten consecutive failed IMU reads the IMU worker calls `i2c_recover_bus()` (at most every 5 s). The DRV2605 now uses deferred init: `haptics.c` reads its STATUS register when a vibration is requested and initializes the Zephyr driver only once the chip answers (retry at most every 5 s). If the Zephyr driver rejects the chip but STATUS shows a DRV2605-family ID, the firmware writes the same ERM effect directly. `bg haptics` reports the I2C result, chip ID, driver result and path.
 
 The LoRa worker has its own 3072-byte stack, priority 5 and an eight-entry request queue. It starts only after the radio passes initialization. **Only that worker calls runtime radio send/receive**, preventing simultaneous LoRa transactions from shell/main. Shell SOS/QUERY only enqueue requests and may return an error if full. BLE callbacks use atomics for connection/restart state; the scanner publishes last-seen/sequence/maintenance atomics consumed by main. The roster fields are individual atomic values, not a transactional snapshot. Presence sequence increments even during a connected SMP session, but those advertisements are paused.
 
@@ -152,6 +156,10 @@ Signature checking provides application-image authenticity relative to this lab 
 | `bg sos` | Tag: enqueue SOS |
 | `bg query 1..3` | Counselor: enqueue one status query |
 | `bg reboot` | Cold reset |
+| `bg live` | Progress age of the LoRa, IMU and work-queue threads (1.6.25) |
+| `bg live hang lora` | Test: block the LoRa loop; the MCU must reset by itself |
+| `bg haptics` | Probe DRV2605 at 0x5a: I2C result, chip ID, driver init, playback path |
+| `bg fall test [on [mg]\|off]` | Desk test profile for fall detection (1.6.24) |
 
 `tools/bg_serial.py` operates USB shell/logging; use `command --no-read` when a monitor already owns RX. `tools/bg_ble.py` handles discovery, SMP images/upload/test/reset/guarded-secondary-cleanup and the combined update flow, capped at 244-byte packets by default. `scripts/backup_flash.py` creates external full-flash backups; `flash_initial.py` performs destructive initial provisioning; `build.py` pins workspace/role/signing inputs and verifies the output. Historical test harnesses and long captures are maintained locally rather than shipped in the reproduction package. Use the build report and the two-board demo to check a new setup; the retained validation summary describes earlier hardware results.
 

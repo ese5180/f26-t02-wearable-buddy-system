@@ -15,6 +15,7 @@
 #include <zephyr/drivers/sensor.h>
 #include <zephyr/logging/log.h>
 #include "fall_alert.h"
+#include "liveness.h"
 #if defined(CONFIG_SETTINGS)
 #include <zephyr/settings/settings.h>
 #endif
@@ -286,7 +287,10 @@ static void worker(void *a, void *b, void *c)
 	struct bg_imu_snapshot sample = {.enabled = true, .last_error = -ENODEV};
 	const struct device *sensor = NULL;
 	int64_t last_received = k_uptime_get(), last_log = -10000;
+	int64_t last_recovery = -10000;
+	unsigned consecutive_errors = 0;
 	for (;;) {
+		bg_live_kick(BG_LIVE_IMU);
 		if (atomic_cas(&profile_changed, 1, 0)) {
 			config = active_config();
 			bg_fall_init(&detector, &config);
@@ -322,7 +326,17 @@ static void worker(void *a, void *b, void *c)
 				LOG_WRN("FIFO invalid rc=%d; candidate invalidated, flushing/re-warming", rc);
 				last_log = k_uptime_get();
 			}
+			/* A slave left mid-byte holds SDA low and survives MCU resets: clock it
+			 * free (I2C bus recovery) instead of retrying the same transfer forever. */
+			if (rc != -EOVERFLOW && ++consecutive_errors >= 10 &&
+			    k_uptime_get() - last_recovery >= 5000) {
+				int recovery = i2c_recover_bus(active_bus->bus);
+				LOG_WRN("I2C bus recovery after %u failed IMU reads: rc=%d", consecutive_errors, recovery);
+				consecutive_errors = 0;
+				last_recovery = k_uptime_get();
+			}
 		} else {
+			consecutive_errors = 0;
 			for (unsigned i = 0; i < count; ++i) {
 				process_sample(&sample, &batch[i]);
 				last_received = sample.sampled_ms;
