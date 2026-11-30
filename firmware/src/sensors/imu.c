@@ -15,6 +15,9 @@
 #include <zephyr/drivers/sensor.h>
 #include <zephyr/logging/log.h>
 #include "fall_alert.h"
+#if defined(CONFIG_SETTINGS)
+#include <zephyr/settings/settings.h>
+#endif
 
 LOG_MODULE_REGISTER(bg_imu, LOG_LEVEL_INF);
 K_MUTEX_DEFINE(snapshot_lock);
@@ -34,6 +37,52 @@ static struct bg_fall_result frozen_result;
 static bool exporting;
 static atomic_t capture_requested;
 K_MUTEX_DEFINE(capture_lock);
+
+/* Threshold profile. The shell/settings only set these; the IMU thread alone
+ * re-initializes the detector, so classification never races a change. */
+static atomic_t test_profile, test_impact_mg, profile_changed = ATOMIC_INIT(1);
+struct fall_test_setting { uint16_t impact_mg; uint8_t on; uint8_t reserved; };
+
+static struct bg_fall_config active_config(void)
+{
+	if (!atomic_get(&test_profile)) { return bg_fall_default_config(); }
+	struct bg_fall_config c = bg_fall_test_config();
+	if (atomic_get(&test_impact_mg)) { c.impact_mg = (uint32_t)atomic_get(&test_impact_mg); }
+	return c;
+}
+
+struct bg_fall_config bg_imu_fall_config(void) { return active_config(); }
+bool bg_imu_fall_test_on(void) { return atomic_get(&test_profile) != 0; }
+
+int bg_imu_fall_test_set(bool on, uint32_t impact_mg)
+{
+	if (impact_mg && (impact_mg < BG_FALL_TEST_IMPACT_MIN_MG || impact_mg > 7000)) { return -EINVAL; }
+	atomic_set(&test_profile, on);
+	atomic_set(&test_impact_mg, on ? impact_mg : 0);
+	atomic_set(&profile_changed, 1);
+	int rc = 0;
+#if defined(CONFIG_SETTINGS)
+	struct fall_test_setting saved = {.impact_mg = on ? (uint16_t)impact_mg : 0, .on = on};
+	rc = settings_save_one("bg_fall/test", &saved, sizeof(saved));
+#endif
+	return rc;
+}
+
+#if defined(CONFIG_SETTINGS)
+static int load_fall_test(const char *key, size_t len, settings_read_cb read, void *arg)
+{
+	struct fall_test_setting saved;
+	if (strcmp(key, "test") || len != sizeof(saved) || read(arg, &saved, sizeof(saved)) != sizeof(saved) ||
+	    (saved.impact_mg && (saved.impact_mg < BG_FALL_TEST_IMPACT_MIN_MG || saved.impact_mg > 7000))) {
+		return -EINVAL;
+	}
+	atomic_set(&test_profile, saved.on != 0);
+	atomic_set(&test_impact_mg, saved.on ? saved.impact_mg : 0);
+	atomic_set(&profile_changed, 1);
+	return 0;
+}
+SETTINGS_STATIC_HANDLER_DEFINE(bg_fall, "bg_fall", NULL, load_fall_test, NULL, NULL);
+#endif
 
 static void freeze_capture(struct bg_imu_snapshot *snapshot)
 {
@@ -238,6 +287,13 @@ static void worker(void *a, void *b, void *c)
 	const struct device *sensor = NULL;
 	int64_t last_received = k_uptime_get(), last_log = -10000;
 	for (;;) {
+		if (atomic_cas(&profile_changed, 1, 0)) {
+			config = active_config();
+			bg_fall_init(&detector, &config);
+			LOG_INF("Fall profile %s: impact>=%umg cue=%s still>=%ums decide at +%ums",
+				config.require_cue ? "normal" : "TEST", config.impact_mg,
+				config.require_cue ? "required" : "not required", config.still_ms, config.post_ms);
+		}
 		if (!sensor) {
 			sensor = probe(&sample);
 			if (!sensor) {
@@ -313,6 +369,9 @@ struct bg_imu_snapshot bg_imu_get(void)
 }
 #else
 void bg_imu_start(void) {}
+struct bg_fall_config bg_imu_fall_config(void) { return bg_fall_default_config(); }
+bool bg_imu_fall_test_on(void) { return false; }
+int bg_imu_fall_test_set(bool on, uint32_t impact_mg) { ARG_UNUSED(on); ARG_UNUSED(impact_mg); return -ENOTSUP; }
 int bg_imu_capture_request(void) { return -ENOTSUP; }
 int bg_imu_capture_begin(const struct bg_fall_sample **samples, unsigned *count,
 			 struct bg_fall_result *result)

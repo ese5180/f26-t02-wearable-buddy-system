@@ -36,7 +36,8 @@ sections 9.4, 9.5 and 9.11, and the register definitions in the pinned
 
 ## Fixed initial rules
 
-Values are build-time Kconfig constants. There is no runtime setter or adaptation.
+These normal values are build-time Kconfig constants. From 1.6.24 a separate desk
+test profile can replace them at runtime (see below); there is no other adaptation.
 Rates/ranges are fixed in the FIFO driver and matching devicetree overlay; changing
 those requires changing conversion/timing validation and retesting.
 
@@ -58,6 +59,31 @@ window, even if the conditions were satisfied earlier. Subsequent impacts during
 that window update the recorded peak but do not restart the deadline. Quiet
 intervals separated by movement do not add up. Renewed motion before the decision resets the qualifying quiet interval.
 A sample gap above 30 ms or non-increasing time invalidates a candidate.
+
+### Desk test profile (1.6.24)
+
+For bench work and demos a light tap on a desk should trigger the full path
+(prompt, vibration, LoRa alert, Web) without dropping the tag. `bg fall test on`
+switches to a second profile; `bg fall test off` returns to the normal one. The
+choice is saved in settings (`bg_fall/test`) and survives reboot, so check
+`bg fall test` before field use. The IMU thread applies a change by
+re-initializing the detector, which discards a candidate in progress and needs
+the usual 2 s of fresh history.
+
+| Rule | Normal | Test |
+| --- | --- | --- |
+| Candidate | >= 2500 mg | >= 1200 mg (`bg fall test on <mg>`, 1050–7000) |
+| Free-fall / rotation cue | one required | measured, not required |
+| Observation window | 3000 ms | 2000 ms |
+| Settling | 500 ms | 300 ms |
+| Stillness | 850–1150 mg, < 20 °/s, 2000 ms | 750–1250 mg, < 30 °/s, 1000 ms |
+| Cooldown | 5000 ms | 3000 ms |
+
+A firm tap or setting the tag down hard, then leaving it alone for about two
+seconds, is enough. Picking it up and putting it down will also trigger, which is
+the point of this profile and why it must not be left on. Dumps carry
+`require_cue=` and `test=` in the `# config` line; `tools/bg_fall_replay.py` passes
+`require_cue` to the detector so test dumps replay with the test rules.
 
 States: WARMUP, MONITORING, OBSERVING, COOLDOWN. Reasons: POSSIBLE_FALL,
 NO_SUPPORTING_CUE, NOT_STILL, INVALID_DATA. The old impact helper remains available
@@ -88,6 +114,9 @@ bg imu
 bg fall
 bg fall capture
 bg fall dump
+bg fall test            # show the active profile
+bg fall test on [mg]    # desk test profile, optional impact threshold
+bg fall test off        # normal thresholds
 ```
 
 `bg fall` prints the fixed parameters, verified configuration flag, sample/error

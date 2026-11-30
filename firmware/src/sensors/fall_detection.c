@@ -24,6 +24,7 @@ struct bg_fall_config bg_fall_default_config(void)
 		.still_band_mg = CONFIG_BUDDYGUARD_FALL_STILL_BAND_MG,
 		.still_dps = CONFIG_BUDDYGUARD_FALL_STILL_DPS,
 		.cooldown_ms = CONFIG_BUDDYGUARD_FALL_COOLDOWN_MS,
+		.require_cue = true,
 	};
 #else
 	return (struct bg_fall_config) {
@@ -38,8 +39,29 @@ struct bg_fall_config bg_fall_default_config(void)
 		.still_band_mg = 150,
 		.still_dps = 20,
 		.cooldown_ms = 5000,
+		.require_cue = true,
 	};
 #endif
+}
+
+struct bg_fall_config bg_fall_test_config(void)
+{
+	/* Desk demo: tap or set the tag down firmly, leave it for about 2 s.
+	 * Low/rotation cues are still measured and reported, just not required. */
+	return (struct bg_fall_config) {
+		.pre_ms = 2000,
+		.post_ms = 2000,
+		.impact_mg = 1200,
+		.low_mg = 800,
+		.cue_ms = 20,
+		.rotation_dps = 60,
+		.settling_ms = 300,
+		.still_ms = 1000,
+		.still_band_mg = 250,
+		.still_dps = 30,
+		.cooldown_ms = 3000,
+		.require_cue = false,
+	};
 }
 
 static uint32_t magnitude(const int16_t v[3])
@@ -157,7 +179,7 @@ enum bg_fall_decision bg_fall_update(struct bg_fall_detector *d, const struct bg
 		if (duration > d->result.still_ms) { d->result.still_ms = duration; }
 	} else { d->still_active = false; }
 	if (elapsed < c->post_ms) { return BG_FALL_NONE; }
-	if (!d->result.low_cue && !d->result.rotation_cue) {
+	if (c->require_cue && !d->result.low_cue && !d->result.rotation_cue) {
 		d->result.decision = BG_FALL_NO_CUE;
 	} else if (!d->still_active || t - d->still_start < c->still_ms) {
 		d->result.decision = BG_FALL_NOT_STILL;

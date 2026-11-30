@@ -31,6 +31,8 @@ def main():
                         str(ROOT / 'firmware/src/sensors/fall_detection.c'),
                         str(ROOT / 'tests/fall_detection/replay.c'), '-o', str(binary)], check=True)
         command = [str(binary)] + ([values[k] for k in FIELDS] if config else [])
+        if config and 'require_cue' in values:  # 1.6.24+: test-profile dumps
+            command.append(values['require_cue'])
         subprocess.run(command, input='\n'.join(rows)+'\n', text=True, check=True)
 
 if __name__ == '__main__':

@@ -87,6 +87,24 @@ static void test_cue_window(void)
     run(3100,1000,0);
     assert(d.accepted == 1 && d.result.rotation_cue);
 }
+static void test_bench_profile(void)
+{
+    /* Desk test profile: a light 1.2 g tap, no cue, still for 1 s -> accepted at +2 s. */
+    struct bg_fall_config c = bg_fall_test_config();
+    assert(!c.require_cue && c.impact_mg == 1200 && c.post_ms == 2000);
+    bg_fall_init(&d,&c); t=0; run(2100,1000,0);
+    feed(1199,0); run(2100,1000,0); assert(!d.candidates);
+    feed(1200,0); run(1990,1000,0); assert(!d.accepted); run(20,1000,0);
+    assert(d.accepted==1 && !d.result.low_cue && !d.result.rotation_cue);
+    /* Still required: handling it after the tap is NOT_STILL. */
+    bg_fall_init(&d,&c); t=0; run(2100,1000,0);
+    feed(1500,0); run(2100,1300,600);
+    assert(!d.accepted && d.result.decision==BG_FALL_NOT_STILL);
+    /* The same tap does nothing in the normal profile. */
+    init(); feed(1200,0); run(3100,1000,0); assert(!d.candidates);
+    /* Normal profile still needs a cue after a hard impact. */
+    init(); feed(3000,0); run(3100,1000,0); assert(d.result.decision==BG_FALL_NO_CUE);
+}
 static void word(uint8_t w[7],unsigned tag,unsigned slot,uint32_t v)
 { for(unsigned i=0;i<7;++i)w[i]=0; w[0]=(tag<<3)|(slot<<1); for(unsigned i=0;i<4;++i)w[i+1]=(v>>(8*i)); }
 static void test_fifo(void)
@@ -119,4 +137,4 @@ static void test_fifo(void)
     bg_fifo_decoder_init(&f,0); word(w,2,0,0); assert(bg_fifo_decode(&f,w,&s)==0);
     word(w,1,1,0); assert(bg_fifo_decode(&f,w,&s)<0); /* incomplete pair */
 }
-int main(void) {test_rules();test_cue_window();test_fifo();puts("detector and FIFO decoding: PASS");}
+int main(void) {test_rules();test_cue_window();test_bench_profile();test_fifo();puts("detector and FIFO decoding: PASS");}

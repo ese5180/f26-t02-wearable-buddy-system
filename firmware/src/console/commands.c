@@ -22,14 +22,33 @@
 #endif
 static void fall_config_print(const struct shell *shell)
 {
-    struct bg_fall_config c = bg_fall_default_config();
-    shell_print(shell, "# config pre_ms=%u post_ms=%u impact_mg=%u low_mg=%u cue_ms=%u rotation_dps=%u settling_ms=%u still_ms=%u still_band_mg=%u still_dps=%u cooldown_ms=%u",
+    struct bg_fall_config c = bg_imu_fall_config();
+    shell_print(shell, "# config pre_ms=%u post_ms=%u impact_mg=%u low_mg=%u cue_ms=%u rotation_dps=%u settling_ms=%u still_ms=%u still_band_mg=%u still_dps=%u cooldown_ms=%u require_cue=%u test=%u",
         c.pre_ms, c.post_ms, c.impact_mg, c.low_mg, c.cue_ms, c.rotation_dps,
-        c.settling_ms, c.still_ms, c.still_band_mg, c.still_dps, c.cooldown_ms);
+        c.settling_ms, c.still_ms, c.still_band_mg, c.still_dps, c.cooldown_ms,
+        (unsigned)c.require_cue, (unsigned)bg_imu_fall_test_on());
 }
 
 static int fall_command(const struct shell *shell, size_t argc, char **argv)
 {
+    if (argc >= 3 && !strcmp(argv[2], "test")) {
+        /* bg fall test | bg fall test on [impact_mg] | bg fall test off */
+        int rc = 0;
+        if (argc >= 4 && !strcmp(argv[3], "on") && argc <= 5) {
+            char *end = NULL;
+            unsigned long mg = argc == 5 ? strtoul(argv[4], &end, 10) : 0;
+            rc = (end && (*end || end == argv[4])) ? -EINVAL : bg_imu_fall_test_set(true, mg);
+        } else if (argc == 4 && !strcmp(argv[3], "off")) {
+            rc = bg_imu_fall_test_set(false, 0);
+        } else if (argc != 3) {
+            return -EINVAL;
+        }
+        struct bg_fall_config c = bg_imu_fall_config();
+        shell_print(shell, "fall profile=%s impact_mg=%u cue=%s still_ms=%u decide_ms=%u saved_rc=%d",
+            bg_imu_fall_test_on() ? "test" : "normal", c.impact_mg,
+            c.require_cue ? "required" : "not-required", c.still_ms, c.post_ms, rc);
+        return rc;
+    }
     if (argc == 3 && !strcmp(argv[2], "prompt")) {
         int rc = bg_fall_alert_start();
         shell_print(shell, "fall prompt result=%d", rc);
@@ -70,7 +89,8 @@ static int fall_command(const struct shell *shell, size_t argc, char **argv)
     shell_print(shell, "last peak_mg=%u peak_rotation_dps=%u low_cue=%u rotation_cue=%u still_ms=%u",
         s.fall_result.peak_mg, s.fall_result.peak_rotation_dps,
         s.fall_result.low_cue, s.fall_result.rotation_cue, s.fall_result.still_ms);
-    shell_print(shell, "fall confirmation_pending=%u", bg_fall_alert_pending());
+    shell_print(shell, "fall confirmation_pending=%u profile=%s", bg_fall_alert_pending(),
+        bg_imu_fall_test_on() ? "test" : "normal");
     fall_config_print(shell);
     return 0;
 }
@@ -191,4 +211,4 @@ static int cmd_bg(const struct shell *shell, size_t argc, char **argv)
 	return -EINVAL;
 }
 
-SHELL_CMD_ARG_REGISTER(bg, NULL, "BuddyGuard laboratory controls", cmd_bg, 2, 1);
+SHELL_CMD_ARG_REGISTER(bg, NULL, "BuddyGuard laboratory controls", cmd_bg, 2, 3);

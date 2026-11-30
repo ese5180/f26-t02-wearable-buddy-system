@@ -13,6 +13,8 @@ struct bg_fall_config {
 	uint32_t pre_ms, post_ms, impact_mg, low_mg, cue_ms;
 	uint32_t rotation_dps, settling_ms, still_ms, still_band_mg;
 	uint32_t still_dps, cooldown_ms;
+	/* false only in the bench test profile: impact + stillness is enough. */
+	bool require_cue;
 };
 enum bg_fall_state { BG_FALL_WARMUP, BG_FALL_MONITORING, BG_FALL_OBSERVING, BG_FALL_COOLDOWN };
 enum bg_fall_decision { BG_FALL_NONE, BG_FALL_ACCEPTED, BG_FALL_NO_CUE,
@@ -40,6 +42,9 @@ struct bg_fall_detector {
 	uint32_t candidates, accepted, rejected, invalid;
 };
 struct bg_fall_config bg_fall_default_config(void);
+/* Bench/demo profile: a light tap on a desk (>= 1.2 g, then still for 1 s) is a
+ * candidate without a free-fall or rotation cue. Never for field use. */
+struct bg_fall_config bg_fall_test_config(void);
 void bg_fall_init(struct bg_fall_detector *d, const struct bg_fall_config *config);
 /* Invalidates the candidate and requires fresh history; counters/cooldown survive. */
 void bg_fall_invalidate(struct bg_fall_detector *d);
