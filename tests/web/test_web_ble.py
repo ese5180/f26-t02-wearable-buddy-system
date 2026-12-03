@@ -365,7 +365,7 @@ async def run_session():
         await pg.add_init_script(MOCK)
         await pg.route("https://unpkg.com/**", lambda r: r.abort())
         await pg.goto(PAGE)
-        assert "web 1.6" in await pg.inner_text("#webVer")
+        assert "web 1.7" in await pg.inner_text("#webVer")
         await pg.click("#btnConnect"); await pg.wait_for_timeout(2300)
         assert await pg.evaluate("synced") is True
         assert await pg.is_enabled("#btnRollCall"), "roll call enabled after SYNC_DONE"
@@ -529,6 +529,18 @@ async def run_geo_mobile(stub_leaflet):
             assert "map.fitBounds" in calls, "alarm view fits counselor + tag"
         sw = await pg.evaluate("[document.documentElement.scrollWidth, innerWidth]")
         assert sw[0] <= sw[1], f"horizontal overflow on phone: {sw}"
+        # Leaflet's +/- control (z-index 1000) must scroll under the sticky header, not float over it
+        hit = await pg.evaluate("""() => {
+            const w = document.getElementById('mapWrap'), c = document.createElement('div');
+            c.style.cssText = 'position:absolute;left:10px;top:10px;width:40px;height:80px;z-index:1000;background:#fff';
+            w.appendChild(c);
+            const h = document.querySelector('header').getBoundingClientRect().height;
+            window.scrollTo(0, w.getBoundingClientRect().top + scrollY + 50 - h / 2);
+            const r = c.getBoundingClientRect(), e = document.elementFromPoint(r.left + 20, h / 2);
+            c.remove(); window.scrollTo(0, 0);
+            return [!!(e && e.closest('header')), e && (e.id || e.tagName)];
+        }""")
+        assert hit[0], f"map control painted over the header: {hit}"
         # Turning it off forgets the position
         await pg.click("#alarmBarAck") if await pg.is_visible("#alarmBarAck") else None
         await pg.click("#btnMe"); await pg.wait_for_timeout(200)
@@ -564,7 +576,7 @@ async def run_offline():
         await pg.wait_for_timeout(800)
         await pg.reload(); await pg.wait_for_timeout(500)
         assert await pg.evaluate("!!navigator.serviceWorker.controller"), "page controlled by the service worker"
-        keys = await pg.evaluate("caches.open('bg-shell-web-1.6').then(c => c.keys()).then(k => k.map(r => new URL(r.url).pathname))")
+        keys = await pg.evaluate("caches.open('bg-shell-web-1.7').then(c => c.keys()).then(k => k.map(r => new URL(r.url).pathname))")
         assert "/" in keys and "/manifest.webmanifest" in keys, keys
         await ctx.set_offline(True)
         await pg.reload(); await pg.wait_for_timeout(800)
