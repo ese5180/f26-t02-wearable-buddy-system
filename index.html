@@ -454,7 +454,7 @@ footer a { color: var(--white); }
           <li>SRS-01 is tested one tag at a time. A 30-minute run with three tags is future work.</li>
           <li>SRS-03 covers a fresh fix and no reply. A separate "replied without a fix" state is future work.</li>
           <li>HRS-03 covers T01 and C01. T03, built last, still needs its GPS link reworked.</li>
-          <li>SEC 02 covers the link to the counselor's phone. LoRa frames between tags and C01 are not yet encrypted.</li>
+          <li>SEC 02 covers the link to the counselor's phone. We encrypted a LoRa link in our Lab 2 security work on the STM32WL (NUCLEO-WL55JC), but that code is not yet ported to the BuddyGuard tags, so LoRa frames between tags and C01 are still sent in the clear.</li>
           <li>SEC 04 covers retransmitted frames. Rejecting a forged frame needs message authentication, which is future work.</li>
           <li>SEC 05 is verified by configuration and successful transfers. A test against an untrusted certificate is future work.</li>
           <li>The 10-hour battery target from our power budget is future work. See <a href="#trouble">what didn't go well</a>.</li>
@@ -700,7 +700,7 @@ footer a { color: var(--white); }
         <p><b>Power.</b> Our own budget asked for 32 mA and we measured 63 mA even after slowing the clock. We never built sleep modes, because the radio design keeps the processor awake.</p>
         <p><b>GPS indoors and in assembly.</b> Most testing happened indoors, where the L76K never gets a fix, so position features were hard to show. One tag's GPS sent no data at all after assembly.</p>
         <p><b>Integration came late.</b> Until the last week most runs used one tag and one counselor. The three-tag 30-minute run, fall tests on a worn tag and outdoor range tests did not happen before Demo Day.</p>
-        <p><b>LoRa security.</b> Our concept draft asked for encrypted, authenticated LoRa. We did not build it, so the final SEC 02 and SEC 04 cover the phone link and duplicate handling instead. Positions still cross the LoRa link in the clear.</p>
+        <p><b>LoRa security.</b> We had already encrypted a LoRa link in Lab 2 on the STM32WL, but we ran out of time to port it to the ESP32-S3 and SX1262 firmware. The final SEC 02 and SEC 04 therefore cover the phone link and duplicate handling, and positions still cross the BuddyGuard LoRa link in the clear.</p>
       </div>
     </section>
 
@@ -720,7 +720,7 @@ footer a { color: var(--white); }
     <section id="redesign">
       <h2><span class="n">3.13.7</span>Would we change the design?</h2>
       <div class="points">
-        <p><b>Wireless: keep LoRa, secure it, and take Wi-Fi off the tags.</b> LoRa P2P was the right choice for trails with no cell service, and BLE presence plus LoRa gives two independent ways to find a tag. We would add AES-CCM encryption and authentication with per-kit keys to every LoRa frame. Tags don't need Wi-Fi in the field: updating them through the gateway or a USB dock at base would free the memory that BLE and HTTPS fight over.</p>
+        <p><b>Wireless: keep LoRa, secure it, and take Wi-Fi off the tags.</b> LoRa P2P was the right choice for trails with no cell service, and BLE presence plus LoRa gives two independent ways to find a tag. We would port the LoRa encryption from our Lab 2 work and add authentication with per-kit keys to every frame. Tags don't need Wi-Fi in the field: updating them through the gateway or a USB dock at base would free the memory that BLE and HTTPS fight over.</p>
         <p><b>Sensors and actuators: let the tag sleep.</b> Wiring the LSM6DSO interrupt pin would let the processor sleep and wake on an impact instead of polling every 40 ms. A lower-power BLE chip such as the nRF52840 next to the same SX1262 radio would attack the 63 mA directly. A GPS backup supply would allow faster restarts. The vibration motor stays: it gives screen-free feedback that works.</p>
         <p><b>Market: privacy first, rental model.</b> The YMCA registrar's first question was who can see a child's location, which pushed us toward keeping positions on the local link and showing them only after an alert or a roll call. Summer rental instead of sale fits how camps budget. We still need to talk with camp directors and counselors to confirm group sizes and what an alert should show.</p>
       </div>
