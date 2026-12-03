@@ -1,7 +1,7 @@
 // BuddyGuard counselor page: offline cache.
 // Page + Leaflet: network first (so updates arrive), cache when offline.
 // Map tiles: cache first; every tile looked at while online stays available offline.
-const VERSION = "web-1.6";
+const VERSION = "web-1.7";
 const SHELL = "bg-shell-" + VERSION;
 const TILES = "bg-tiles-v1";
 const MAX_TILES = 4000;

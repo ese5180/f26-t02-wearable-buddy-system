@@ -2,7 +2,7 @@
 
 `index.html` is the counselor's view, on a computer or an Android phone. It connects to `BG-C01` over Web Bluetooth, shows each tag's state and last GPS fix on a map, raises a full-screen alarm for SOS and Possible Fall, and sends roll call, gather and alert-handling commands. The wire format is in [WEB_ROLL_CALL.md](../docs/WEB_ROLL_CALL.md).
 
-Version: `web 1.6 · 2026-11-30` (shown next to the page title). The page is English only from 1.6. Tested in the browser test suite against a mock C01; 1.5 was tested against C01 `1.6.22` and T02 `1.6.22`.
+Version: `web 1.7 · 2026-11-30` (shown next to the page title). The page is English only from 1.6; 1.7 keeps the map's +/- buttons from floating over the header when you scroll. Tested in the browser test suite against a mock C01; 1.5 was tested against C01 `1.6.22` and T02 `1.6.22`.
 
 ## Run
 

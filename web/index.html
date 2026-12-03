@@ -67,7 +67,9 @@
   @media (max-width: 960px) { main { grid-template-columns: 1fr; } }
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
   .card h2 { font-size: 13px; color: var(--sub); font-weight: 600; margin: 0; padding: 10px 14px; border-bottom: 1px solid var(--line); }
-  #mapWrap { position: relative; height: 460px; }
+  /* Own stacking context: Leaflet's panes and +/- control (z-index up to 1000) stay inside the map
+     and scroll under the sticky header instead of floating over it. */
+  #mapWrap { position: relative; height: 460px; isolation: isolate; z-index: 0; }
   #map, #fallback { position: absolute; inset: 0; width: 100%; height: 100%; }
   #fallback { display: none; background: #eef1f5; }
   #noFix { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 500;
@@ -237,7 +239,7 @@ const EVT  = "8ed898b1-50a1-4dad-8779-2bfa73ed78b9";
 // Also listen on Nordic UART, in case the friend's board sends GPS as text there.
 const NUS  = "6e400001-b5a3-f393-e0a9-e50e24dcca9e";
 const OPTIONAL_SERVICES = [SVC, NUS];
-const WEB_VERSION = "web 1.6 · 2026-11-30";   // record this with the firmware versions when testing
+const WEB_VERSION = "web 1.7 · 2026-11-30";   // record this with the firmware versions when testing
 const DISPLAYED = [1, 2, 3];               // first-version UI: T01–T03 (protocol covers 1..8)
 const DEFAULT_CENTER = [39.95215, -75.19060];   // Penn Engineering quad (test area)
 
