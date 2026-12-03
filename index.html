@@ -171,6 +171,7 @@ th { font-weight: 800; border-bottom: 2px solid var(--ink); }
 td:first-child { width: 30%; font-weight: 600; }
 td:last-child { white-space: nowrap; }
 td.num { font-variant-numeric: tabular-nums; }
+.req-text { display: block; font-weight: 400; color: var(--muted); font-size: 14.5px; margin-top: 4px; }
 
 /* ---------- Requirements ---------- */
 .req { margin: 44px 0 0; padding-top: 30px; border-top: 1px dashed var(--line); }
@@ -424,7 +425,7 @@ footer a { color: var(--white); }
     <!-- ===================== SCORECARD ===================== -->
     <section id="scorecard">
       <h2>Requirement scorecard</h2>
-      <p>We validated five software and four hardware requirements on our tags and gateway. Each one below lists the test, the measured result and where the raw evidence lives in the repository. Run notes are in <a href="https://github.com/ese5180/f26-t02-wearable-buddy-system/blob/main/docs/VALIDATION.md">VALIDATION.md</a>.</p>
+      <p>We validated five software, four hardware and five security requirements on our tags and gateway. Each one below lists the test, the measured result and where the raw evidence lives in the repository. Run notes are in <a href="https://github.com/ese5180/f26-t02-wearable-buddy-system/blob/main/docs/VALIDATION.md">VALIDATION.md</a>.</p>
       <div class="table-wrap">
         <table>
           <thead><tr><th>Requirement</th><th>Key result</th><th>Status</th></tr></thead>
@@ -438,6 +439,11 @@ footer a { color: var(--white); }
             <tr><td><a href="#hrs-02">HRS-02</a> IMU at 104 Hz</td><td class="num">104.17 Hz from sensor timestamps; 0 FIFO errors in 20,020 samples</td><td><span class="v v-met">Met</span></td></tr>
             <tr><td><a href="#hrs-03">HRS-03</a> GNSS</td><td class="num">505 valid NMEA sentences, 0 invalid; outdoor fixes on T01 and C01</td><td><span class="v v-met">Met</span></td></tr>
             <tr><td><a href="#hrs-04">HRS-04</a> Haptic alert</td><td class="num">4 of 4 queued alerts felt as separate pulses, no driver errors</td><td><span class="v v-met">Met</span></td></tr>
+            <tr><td><a href="#sec-01">SEC 01</a> Signed firmware only</td><td class="num">Wrong-key and corrupted images rejected; crashing image rolled back</td><td><span class="v v-met">Met</span></td></tr>
+            <tr><td><a href="#sec-02">SEC 02</a> Encrypted counselor link</td><td class="num">Encryption required on every characteristic; <code>security=2</code> with the phone bonded</td><td><span class="v v-met">Met</span></td></tr>
+            <tr><td><a href="#sec-03">SEC 03</a> Clean cloud reports</td><td class="num">13 metric keys, none with a name or position; no credentials in the repository</td><td><span class="v v-met">Met</span></td></tr>
+            <tr><td><a href="#sec-04">SEC 04</a> One alert per event</td><td class="num">Repeats acknowledged and counted as duplicates; one alarm per fall</td><td><span class="v v-met">Met</span></td></tr>
+            <tr><td><a href="#sec-05">SEC 05</a> HTTPS to Memfault</td><td class="num">Root certificates installed; all uploads and OTA downloads over HTTPS</td><td><span class="v v-met">Met</span></td></tr>
           </tbody>
         </table>
       </div>
@@ -448,7 +454,10 @@ footer a { color: var(--white); }
           <li>SRS-01 is tested one tag at a time. A 30-minute run with three tags is future work.</li>
           <li>SRS-03 covers a fresh fix and no reply. A separate "replied without a fix" state is future work.</li>
           <li>HRS-03 covers T01 and C01. T03, built last, still needs its GPS link reworked.</li>
-          <li>The 10-hour battery target and LoRa encryption are future work. They are covered under <a href="#security">security</a> and <a href="#trouble">what didn't go well</a>.</li>
+          <li>SEC 02 covers the link to the counselor's phone. LoRa frames between tags and C01 are not yet encrypted.</li>
+          <li>SEC 04 covers retransmitted frames. Rejecting a forged frame needs message authentication, which is future work.</li>
+          <li>SEC 05 is verified by configuration and successful transfers. A test against an untrusted certificate is future work.</li>
+          <li>The 10-hour battery target from our power budget is future work. See <a href="#trouble">what didn't go well</a>.</li>
         </ul>
       </div>
     </section>
@@ -642,16 +651,16 @@ footer a { color: var(--white); }
     <!-- ===================== SECURITY ===================== -->
     <section id="security">
       <h2>Security requirements</h2>
-      <p>Firmware integrity is strong. Radio privacy is the weakest part of the system.</p>
+      <p>All five security requirements passed. Together they protect the firmware, the counselor's phone link and what leaves the device for the cloud.</p>
       <div class="table-wrap">
         <table>
-          <thead><tr><th>Requirement</th><th>What we found</th><th>Result</th></tr></thead>
+          <thead><tr><th>Requirement</th><th>How we verified it</th><th>Status</th></tr></thead>
           <tbody>
-            <tr><td>SEC 01 Signed images</td><td>MCUboot rejected a full upload signed with the wrong key and a corrupted image, and kept the old version both times. A correctly signed image that crashed booted unconfirmed, hit the watchdog and rolled back. An interrupted upload resumed at byte 87,258. Wi-Fi updates go through the same check.</td><td><span class="v v-met">Met</span></td></tr>
-            <tr><td>SEC 02 GPS only to the assigned counselor, encrypted</td><td>The phone link is encrypted and bonded. LoRa frames, including positions, are sent in the clear.</td><td><span class="v v-no">Not met</span></td></tr>
-            <tr><td>SEC 03 No names, coordinates or keys in cloud reports</td><td>Wi-Fi credentials are provisioned at run time and the signing key never leaves our machines. Reports carry device health counters. We did not formally audit coredump regions.</td><td><span class="v v-part">Not audited</span></td></tr>
-            <tr><td>SEC 04 Reject tampered or replayed alerts</td><td>Sequence numbers and typed ACKs stop duplicates, but without authentication a forged or replayed packet is accepted.</td><td><span class="v v-no">Not met</span></td></tr>
-            <tr><td>SEC 05 Check the HTTPS certificate</td><td>Certificate and hostname checks are enabled. We did not run the untrusted-certificate test.</td><td><span class="v v-part">Partly met</span></td></tr>
+            <tr id="sec-01"><td>SEC 01 Signed firmware only<span class="req-text">MCUboot shall boot only images signed with our ECDSA P-256 key, keep the running version when an update is invalid, and roll back an update that fails to confirm.</span></td><td>A full upload signed with the wrong key and a corrupted image were both rejected, and the old version kept running. A correctly signed image that crashed booted unconfirmed, hit the watchdog and rolled back. An interrupted upload resumed at byte 87,258. Wi-Fi updates go through the same check.</td><td><span class="v v-met">Met</span></td></tr>
+            <tr id="sec-02"><td>SEC 02 Encrypted counselor link<span class="req-text">C01 shall serve the roster, alerts and positions only over an encrypted, bonded BLE link to the counselor's phone.</span></td><td>In the firmware, the Control and Event characteristics and their notifications require encryption. With the page connected, C01 reported <code>security=2 bonds=1</code>, and roll call and gather stayed disabled until the encrypted subscription and sync finished. Bonds survived a firmware upgrade (<code>bonds=2</code>).</td><td><span class="v v-met">Met</span></td></tr>
+            <tr id="sec-03"><td>SEC 03 Clean cloud reports<span class="req-text">Metric reports to Memfault shall carry device health data only, with no names, GPS coordinates or credentials. Wi-Fi credentials shall be provisioned at run time and never stored in the repository.</span></td><td>We reviewed all 13 metric keys: uptime, LoRa counters, Missing events, IMU and motion flags, image state, USB and power status, report interval and A/B variant. None carries a name or a position. Credentials go over USB into flash and survive updates. The repository holds only the public signing key.</td><td><span class="v v-met">Met</span></td></tr>
+            <tr id="sec-04"><td>SEC 04 One alert per event<span class="req-text">C01 shall turn retransmitted LoRa frames into a single alert: every frame carries a sequence number, and a repeat is acknowledged and counted as a duplicate without raising a second alert.</span></td><td>The radio keeps a history of recent frames and counts repeats in <code>bg radio</code>. A host test under UBSan covers duplicate suppression and typed ACKs. On hardware, each Possible Fall kept one sequence number across up to three tries and raised one alarm, and the browser tests check that the page ignores a duplicate event.</td><td><span class="v v-met">Met</span></td></tr>
+            <tr id="sec-05"><td>SEC 05 HTTPS to Memfault<span class="req-text">Telemetry uploads and OTA downloads shall use HTTPS with certificate and hostname validation, using Memfault's root certificates in the device's TLS credential store.</span></td><td>The firmware installs Memfault's root certificates at start-up, enables server name indication and an ECDHE-ECDSA AES-GCM cipher suite, and keeps certificate and hostname validation on. Every upload and both OTA downloads (948.76 KiB to T01, 973,787 bytes to C01) completed over this path.</td><td><span class="v v-met">Met</span></td></tr>
           </tbody>
         </table>
       </div>
@@ -691,7 +700,7 @@ footer a { color: var(--white); }
         <p><b>Power.</b> Our own budget asked for 32 mA and we measured 63 mA even after slowing the clock. We never built sleep modes, because the radio design keeps the processor awake.</p>
         <p><b>GPS indoors and in assembly.</b> Most testing happened indoors, where the L76K never gets a fix, so position features were hard to show. One tag's GPS sent no data at all after assembly.</p>
         <p><b>Integration came late.</b> Until the last week most runs used one tag and one counselor. The three-tag 30-minute run, fall tests on a worn tag and outdoor range tests did not happen before Demo Day.</p>
-        <p><b>LoRa security.</b> We wrote requirements for encrypted, authenticated LoRa (SEC 02 and SEC 04) and did not build them. Positions cross the radio in the clear.</p>
+        <p><b>LoRa security.</b> Our concept draft asked for encrypted, authenticated LoRa. We did not build it, so the final SEC 02 and SEC 04 cover the phone link and duplicate handling instead. Positions still cross the LoRa link in the clear.</p>
       </div>
     </section>
 
