@@ -9,7 +9,7 @@
 | Yunzhe Deng | <deng1@engineering.upenn.edu> |
 | Yubin Guan | <guan1@engineering.upenn.edu> |
 
-**Final report website (3.13):** <https://ese5180.github.io/f26-t02-wearable-buddy-system/>, served from the `gh-pages` branch. The counselor web client is at [/app/](https://ese5180.github.io/f26-t02-wearable-buddy-system/app/).
+**Final report website (3.13):** <https://yunzhedeng.github.io/buddyguard-web/report/>. The counselor web client is at <https://yunzhedeng.github.io/buddyguard-web/>. The same site is also on this repo's `gh-pages` branch.
 
 BuddyGuard helps camp counselors notice when a camper falls behind, presses for help or may have fallen. Campers wear a screen-free wrist tag. The counselor carries a small gateway (C01) and sees every tag on a phone web page. Nothing in the field needs cellular or Wi-Fi. [Concept, users and rental model](docs/CONCEPT.md)
 
