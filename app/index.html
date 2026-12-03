@@ -1,0 +1,1688 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BuddyGuard · Counselor</title>
+<meta name="theme-color" content="#2f6fed">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+<style>
+  :root {
+    --bg: #f5f6f8; --card: #fff; --ink: #1d2330; --sub: #6b7385; --line: #e3e6ec;
+    --blue: #2f6fed; --green: #1f9d55; --orange: #e07b00; --red: #d93025; --gray: #8a91a0;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+         background: var(--bg); color: var(--ink); }
+  header { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px 18px;
+           background: var(--card); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 1000; }
+  header h1 { font-size: 16px; margin: 0 12px 0 0; }
+  button { font: inherit; border: 1px solid var(--line); background: #fff; color: var(--ink); border-radius: 8px;
+           padding: 7px 12px; cursor: pointer; }
+  button.primary { background: var(--blue); border-color: var(--blue); color: #fff; }
+  button:disabled { opacity: .45; cursor: default; }
+  #status { display: flex; align-items: center; gap: 6px; color: var(--sub); margin-left: auto; }
+  #dot { width: 10px; height: 10px; border-radius: 50%; background: var(--gray); }
+  button.danger { background: var(--red); border-color: var(--red); color: #fff; font-weight: 700; }
+  #btnNotify.on { color: var(--green); border-color: #b9e3c9; }
+  #btnNotify.off { color: var(--red); border-color: #f3c2bd; }
+  /* Alarm: full-screen flashing red with a card in the middle (SOS and fall). */
+  #alarm { position: fixed; inset: 0; z-index: 5000; display: none; place-items: center; padding: 20px;
+           animation: alarmFlash 1s steps(1) infinite; }
+  @keyframes alarmFlash { 0% { background: rgba(217, 48, 37, .80); } 50% { background: rgba(110, 8, 8, .66); } }
+  @media (prefers-reduced-motion: reduce) { #alarm { animation: none; background: rgba(217, 48, 37, .78); } }
+  #alarm .card { width: 100%; max-width: 560px; padding: 28px 28px 22px; border-radius: 18px; text-align: center;
+                 box-shadow: 0 24px 70px rgba(0,0,0,.4); }
+  #alarmIcon { font-size: 60px; line-height: 1; }
+  #alarmTitle { font-size: 40px; font-weight: 800; color: var(--red); margin: 8px 0 6px; }
+  #alarmSub { font-size: 16px; }
+  #alarmLoc { white-space: pre-line; margin: 16px 0; padding: 12px 14px; border-radius: 12px; background: #fff1f0; font-size: 16px; }
+  #alarm .btns { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+  #alarm .btns > * { font-size: 15px; padding: 10px 16px; }
+  #alarmGmaps { border: 1px solid var(--line); border-radius: 8px; color: var(--ink); text-decoration: none; }
+  #alarmMore { margin-top: 12px; font-size: 13px; color: var(--sub); }
+  #alarmSound { margin-top: 8px; font-size: 12px; color: var(--sub); }
+  /* After "Show on map": a red bar stays at the bottom until the alarm is acknowledged. */
+  #alarmBar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 4000; display: none; align-items: center; gap: 12px;
+              padding: 12px 18px; background: #b3261e; color: #fff; font-weight: 700; font-size: 15px; }
+  #alarmBar button { background: #fff; color: #b3261e; border-color: #fff; font-weight: 700; }
+  body.alarmOn { padding-bottom: 64px; }
+  button.mini { padding: 2px 8px; font-size: 12px; margin-left: 6px; }
+  .pin.alarm { animation: pinPulse 1s infinite; }
+  @keyframes pinPulse {
+    0% { box-shadow: 0 0 0 3px #d93025, 0 0 0 0 rgba(217, 48, 37, .75); }
+    100% { box-shadow: 0 0 0 3px #d93025, 0 0 0 24px rgba(217, 48, 37, 0); }
+  }
+  #linkBar { display: none; align-items: center; gap: 12px; background: #fde8e7; color: #8c1d18; padding: 10px 18px;
+             border-bottom: 1px solid #f4c7c3; font-weight: 600; }
+  #linkBar button { margin-left: auto; }
+  #gapBar { display: none; align-items: center; gap: 12px; background: #fff8db; color: #6b5200; padding: 10px 18px;
+            border-bottom: 1px solid #f0dfa0; font-weight: 600; }
+  #gapBar button { margin-left: auto; }
+  #webVer { font-size: 12px; color: var(--sub); font-weight: 400; margin-left: -4px; }
+  #warn { display: none; background: #fff4e5; color: #8a4b00; padding: 10px 18px; border-bottom: 1px solid #f3d7b0; }
+  main { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 14px; padding: 14px 18px; }
+  @media (max-width: 960px) { main { grid-template-columns: 1fr; } }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  .card h2 { font-size: 13px; color: var(--sub); font-weight: 600; margin: 0; padding: 10px 14px; border-bottom: 1px solid var(--line); }
+  /* Own stacking context: Leaflet's panes and +/- control (z-index up to 1000) stay inside the map
+     and scroll under the sticky header instead of floating over it. */
+  #mapWrap { position: relative; height: 460px; isolation: isolate; z-index: 0; }
+  #map, #fallback { position: absolute; inset: 0; width: 100%; height: 100%; }
+  #fallback { display: none; background: #eef1f5; }
+  #noFix { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 500;
+           background: rgba(255,255,255,.95); border: 1px solid var(--line); border-radius: 999px;
+           padding: 8px 16px; font-weight: 600; pointer-events: none; }
+  #mapNote { position: absolute; left: 10px; bottom: 10px; z-index: 500; background: rgba(255,255,255,.92);
+             border-radius: 8px; padding: 4px 8px; font-size: 12px; color: var(--sub); }
+  .tag { display: flex; align-items: flex-start; gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--line); cursor: pointer; }
+  .tag:last-child { border-bottom: 0; }
+  .tag.sel { background: #eef3ff; }
+  .tag .name { font-weight: 700; font-family: ui-monospace, Menlo, monospace; }
+  .tag .lines { color: var(--sub); font-size: 12px; }
+  .badge { margin-left: auto; font-size: 12px; font-weight: 600; padding: 3px 8px; border-radius: 999px; white-space: nowrap; }
+  .b-online { color: var(--green); background: #e5f6ec; } .b-other { color: #5b3cc4; background: #efeafe; }
+  .b-maint { color: #5b3cc4; background: #efeafe; } .b-missing { color: var(--orange); background: #fff1e0; }
+  .b-notseen { color: var(--gray); background: #eef0f3; } .b-sos { color: #fff; background: var(--red); margin-left: 6px; }
+  #gather, #rollcall, #wifiMode { padding: 12px 14px; display: flex; align-items: center; gap: 10px; border-top: 1px solid var(--line); }
+  #rollcall, #wifiMode { flex-wrap: wrap; }
+  #gatherText, #rcText, #wifiText { font-size: 12px; color: var(--sub); }
+  #rcText, #wifiText { flex-basis: 100%; }
+  #gather button, #wifiMode button { white-space: nowrap; flex-shrink: 0; }
+  #wifiMin { font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+  #otaBar { display: none; align-items: center; gap: 12px; background: #e8f0fe; color: #174ea6; padding: 10px 18px;
+            border-bottom: 1px solid #c6dafc; font-weight: 600; }
+  #otaBar button { margin-left: auto; }
+  #alerts .row, #log .row { padding: 8px 14px; border-bottom: 1px solid var(--line); }
+  #alerts .row:last-child, #log .row:last-child { border-bottom: 0; }
+  #alerts .empty, #log .empty { padding: 12px 14px; color: var(--sub); }
+  #log { max-height: 420px; overflow: auto; }
+  #log .hex { font: 12px ui-monospace, Menlo, monospace; color: var(--sub); word-break: break-all; }
+  #log .meta { font-size: 12px; color: var(--sub); }
+  #logTools { display: flex; gap: 8px; align-items: center; padding: 8px 14px; border-bottom: 1px solid var(--line); font-size: 12px; }
+  .side { display: flex; flex-direction: column; gap: 14px; }
+  .full { grid-column: 1 / -1; }
+  .pin { width: 30px; height: 30px; border-radius: 50%; color: #fff; font-weight: 700; display: grid; place-items: center;
+         border: 3px solid #fff; box-shadow: 0 0 0 3px var(--ring, var(--green)), 0 1px 4px rgba(0,0,0,.35); font-size: 12px; }
+  /* Counselor position (this phone's own GPS) */
+  #btnMe.on { color: var(--green); border-color: #b9e3c9; font-weight: 600; }
+  .mePin { width: 22px; height: 22px; border-radius: 50%; background: #0b7a4b; border: 3px solid #fff;
+           box-shadow: 0 0 0 2px #0b7a4b, 0 1px 4px rgba(0,0,0,.35); }
+  .mePin.stale { background: #8a91a0; box-shadow: 0 0 0 2px #8a91a0, 0 1px 4px rgba(0,0,0,.35); }
+  #meBox { position: absolute; right: 10px; top: 10px; z-index: 500; display: none; align-items: center; gap: 6px;
+           background: rgba(255,255,255,.95); border: 1px solid var(--line); border-radius: 10px; padding: 6px 8px;
+           font-size: 12px; max-width: calc(100% - 70px); }
+  #meBox .dot { width: 10px; height: 10px; border-radius: 50%; background: #0b7a4b; flex: none; }
+  .tag .me { color: #0b7a4b; font-weight: 600; }
+  #moreBtn { display: none; }
+  .more { display: contents; }
+  @media (max-width: 700px) {
+    header { padding: 10px 12px; gap: 8px; }
+    header h1 { font-size: 15px; margin-right: 0; }
+    #webVer { font-size: 11px; margin-left: 0; }
+    #status { flex-basis: 100%; order: 10; margin-left: 0; }
+    #moreBtn { display: inline-block; }
+    .more { display: none; flex-basis: 100%; flex-wrap: wrap; gap: 8px; }
+    header.showMore .more { display: flex; }
+    header button { padding: 8px 10px; }
+    main { padding: 10px; gap: 10px; }
+    #mapWrap { height: 56vh; min-height: 300px; }
+    #alarmTitle { font-size: 32px; }
+    #alarmBar { flex-wrap: wrap; gap: 8px; padding: 10px 12px; font-size: 14px; }
+    #alarmBarText { flex-basis: 100%; }
+    #alarmBar button { white-space: nowrap; }
+    #alarmBarOpen { margin-left: auto; }
+    body.alarmOn { padding-bottom: 130px; }
+    #alarm .card { padding: 22px 16px 18px; }
+  }
+</style>
+</head>
+<body>
+<header id="hdr">
+  <h1>BuddyGuard · Counselor</h1><span id="webVer"></span>
+  <button id="btnConnect" class="primary">Connect C01</button>
+  <button id="btnReconnect" title="Reconnect to the C01 chosen before, without the picker" disabled>Connect last C01</button>
+  <button id="btnDisconnect" disabled>Disconnect</button>
+  <button id="btnMe" title="Show the counselor's position from this phone's own GPS (no data needed)">📍 My location</button>
+  <button id="moreBtn" aria-expanded="false">⋯ More</button>
+  <div class="more">
+  <button id="btnAll" title="Use this if C01 advertises without the service UUID">Show all Bluetooth devices</button>
+  <button id="btnSync" disabled>Resync</button>
+  <button id="btnDemo" title="Without Bluetooth: replay the README test frames">Demo data</button>
+  <button id="btnSimFall" class="danger" title="No need to go outside: simulates C01 sending a position and a fall frame, handled like a real signal (shortcut F)">Simulate fall (F)</button>
+  <button id="btnNotify">🔔 Enable notifications</button>
+  </div>
+  <div id="status"><span id="dot"></span><span id="statusText">Not connected</span></div>
+</header>
+<div id="warn"></div>
+<div id="linkBar"><span id="linkText"></span><button id="linkBtn" class="primary">Reconnect C01</button></div>
+<div id="otaBar"><span id="otaText"></span><button id="otaClose">OK</button></div>
+<div id="gapBar"><span id="gapText"></span><button id="gapClose">OK</button></div>
+<div id="alarm" role="alertdialog" aria-modal="true" aria-labelledby="alarmTitle">
+  <div class="card">
+    <div id="alarmIcon">⚠️</div>
+    <div id="alarmTitle"></div>
+    <div id="alarmSub"></div>
+    <div id="alarmLoc"></div>
+    <div class="btns">
+      <button id="alarmAck" class="danger">Got it, handling now</button>
+      <button id="alarmMap" class="primary">Show on map</button>
+      <a id="alarmGmaps" target="_blank" rel="noopener">Navigate in Google Maps</a>
+    </div>
+    <div id="alarmMore"></div>
+    <div id="alarmSound"></div>
+  </div>
+</div>
+<div id="alarmBar"><span id="alarmBarText"></span><button id="alarmBarOpen">View</button><button id="alarmBarAck">Got it</button></div>
+
+<main>
+  <section class="card">
+    <h2>Map (tag GPS + my location)</h2>
+    <div id="mapWrap">
+      <div id="map"></div>
+      <canvas id="fallback"></canvas>
+      <div id="noFix">No fix yet</div>
+      <div id="mapNote"></div>
+      <div id="meBox"><span class="dot"></span><span id="meText"></span><button id="btnCenterMe" class="mini">Center on me</button></div>
+    </div>
+  </section>
+
+  <div class="side">
+    <section class="card">
+      <h2>Tags</h2>
+      <div id="tags"></div>
+      <div id="rollcall">
+        <button id="btnRollCall" class="primary" disabled title="ROLL_CALL: 01 03 00 00 + new request ID. C01 asks every enrolled tag for its position once">Roll call all</button>
+        <span id="rcText">Connect C01 to start a roll call.</span>
+      </div>
+      <div id="gather">
+        <button id="btnGather" disabled>Gather</button>
+        <span id="gatherText">Connect C01 and select a tag to gather.</span>
+      </div>
+      <div id="wifiMode">
+        <button id="btnWifi" disabled title="WIFI_WINDOW: 01 06 00 00 + new request ID + minutes. C01 turns on its own Wi-Fi and tells every enrolled tag over LoRa">Base OTA mode</button>
+        <select id="wifiMin" title="How long Wi-Fi stays on before returning to BLE + LoRa">
+          <option value="10">10 min</option><option value="30" selected>30 min</option><option value="60">60 min</option>
+        </select>
+        <span id="wifiText">Press at base: C01 and the tags turn on Wi-Fi, upload diagnostics and check Memfault for updates, then turn it off automatically.</span>
+      </div>
+    </section>
+    <section class="card">
+      <h2>Alerts</h2>
+      <div id="alerts"><div class="empty">No alerts</div></div>
+    </section>
+  </div>
+
+  <section class="card full">
+    <h2>All received data (newest first)</h2>
+    <div id="logTools">
+      <label><input type="checkbox" id="onlyGps"> Positions only</label>
+      <label><input type="checkbox" id="hideSnap"> Hide state snapshots</label>
+      <button id="btnCopy">Copy log</button>
+      <button id="btnClear">Clear</button>
+      <span id="logCount" style="margin-left:auto;color:var(--sub)"></span>
+    </div>
+    <div id="log"><div class="empty">No data yet</div></div>
+  </section>
+</main>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+<script>
+"use strict";
+
+// ---------- README_BLE_INTERFACE.md v1 ----------
+const SVC  = "39c2ae25-c509-4902-bad6-fa7d52cbbb86";
+const CTRL = "7f3f8d94-cb46-46a7-ac11-91d75bacf707";
+const EVT  = "8ed898b1-50a1-4dad-8779-2bfa73ed78b9";
+// Also listen on Nordic UART, in case the friend's board sends GPS as text there.
+const NUS  = "6e400001-b5a3-f393-e0a9-e50e24dcca9e";
+const OPTIONAL_SERVICES = [SVC, NUS];
+const WEB_VERSION = "web 1.7 · 2026-11-30";   // record this with the firmware versions when testing
+const DISPLAYED = [1, 2, 3];               // first-version UI: T01–T03 (protocol covers 1..8)
+const DEFAULT_CENTER = [39.95215, -75.19060];   // Penn Engineering quad (test area)
+
+const STATE_NAMES = ["NOT_SEEN", "ONLINE", "MISSING", "RECOVERED"];
+const SOS_FALL = 1;   // SOS value 1 = the tag detected an impact / fall [ext]
+// From the team's docs/WEB_ROLL_CALL.md (C01 1.6.19):
+const STATE_MAINT = 4;      // TAG_STATE value 4 = maintenance (not an alarm)
+const KIND_FALL = 6;        // Possible Fall: history event, same layout as SOS (data = ms since C01 got it)
+const KIND_POS_STATUS = 7;  // value: 0 waiting, 1 fresh, 2 previous fix stale, 3 no fix, 4 no reply
+                            // request_id = roll-call request ID or original alert event ID
+                            // data: bits 0-7 source (0 roll call, 1 SOS, 2 possible fall, 3 missing),
+                            //       bits 8-23 age (s) of the last fix C01 knows, 0xFFFF = none
+const KIND_LORA = 8;        // value: 0 waiting, 1 reply, 2 no reply; request_id = Missing event ID; data = age ms
+const KIND_ALERT_STATE = 9; // value: 1 seen, 2 resolved; request_id = original SOS / fall event ID; data = age ms
+const OP_SEEN = 4, OP_RESOLVED = 5;
+// Control op 6 WIFI_WINDOW: 01 06 00 00 | request | minutes (1..60, LE) | 0. C01 -> LoRa type 11 to each tag.
+// Event kind 10 WIFI_RESULT: tag 0 = C01, 1..3 = tags; value 0 queued, 1 Wi-Fi window started, 2 no LoRa ACK,
+// 3 rejected (no Wi-Fi in that firmware); request = Control request; data = minutes. Live only (event ID 0).
+const OP_WIFI_WINDOW = 6, KIND_WIFI = 10;
+const WIFI_RESULT_NAMES = ["Queued", "Wi-Fi window started", "No LoRa ACK", "Not supported (firmware has no Wi-Fi)"];   // Control: req (4-7) new, alert event ID (8-11), C01 boot ID (12-15)
+const POS_STATUS_NAMES = ["Waiting", "New fix", "Using last fix", "No GPS fix", "Tag did not reply"];
+const POS_SOURCE_NAMES = ["Roll call", "SOS", "Possible fall", "Missing"];
+const GATHER_NAMES = ["QUEUED", "STARTED", "NO_ACK", "REJECTED"];
+const SYNC_NAMES = ["OK", "HISTORY_GAP", "GATEWAY_RESTARTED"];
+
+// ---------- State ----------
+const tags = new Map();      // key "T01" / "TXT" -> {key, label, status, hb, fix, trail, searching, sos}
+const alerts = [];
+const seenEvents = new Set();
+let cursor = { boot: 0, event: 0 };
+let device = null, ctrlChar = null, syncReq = 0, syncTimer = null;
+let selected = null, gather = null, gatherTimer = null;
+let rollCall = null, rollCallTimer = null;
+const OP_SYNC = 1, OP_GATHER = 2, OP_ROLL_CALL = 3;
+const ROLL_CALL_TIMEOUT_MS = 20000;   // stop waiting for replies after 20 s
+const ROLL_CALL_WINDOW_MS = 60000;    // positions within 60 s of the click count as replies
+let logRows = [];
+
+for (const id of DISPLAYED) ensureTag(id);
+
+function ensureTag(idOrKey) {
+  const key = typeof idOrKey === "number" ? "T" + String(idOrKey).padStart(2, "0") : idOrKey;
+  if (!tags.has(key)) {
+    tags.set(key, { key, id: typeof idOrKey === "number" ? idOrKey : 0, label: key === "TXT" ? "Text GPS" : key,
+                    status: "notseen", hb: null, fix: null, trail: [], searching: false });
+  }
+  return tags.get(key);
+}
+
+// ---------- Helpers ----------
+const $ = (id) => document.getElementById(id);
+const hex = (bytes) => Array.from(bytes, (b) => b.toString(16).padStart(2, "0").toUpperCase()).join(" ");
+const clock = (d) => d.toLocaleTimeString("zh-CN", { hour12: false });
+function ago(t) {
+  const s = Math.max(0, Math.round((Date.now() - t) / 1000));
+  if (s < 60) return s + " s ago";
+  if (s < 3600) return Math.floor(s / 60) + " min ago";
+  return Math.floor(s / 3600) + " h ago";
+}
+function randomReq() {
+  const a = new Uint32Array(1);
+  do { crypto.getRandomValues(a); } while (a[0] === 0);
+  return a[0];
+}
+function validFix(lat, lon) {
+  return Number.isFinite(lat) && Number.isFinite(lon) && !(lat === 0 && lon === 0) &&
+         Math.abs(lat) <= 90 && Math.abs(lon) <= 180;
+}
+function setStatus(text, color) {
+  $("statusText").textContent = text;
+  $("dot").style.background = color;
+}
+function warn(text) {
+  $("warn").style.display = text ? "block" : "none";
+  $("warn").innerHTML = text || "";
+}
+
+// ---------- Control frames (phone/PC -> C01), 16 bytes ----------
+function controlFrame(op, tagID, requestID, lastBoot, lastEvent) {
+  const b = new ArrayBuffer(16), v = new DataView(b);
+  v.setUint8(0, 1); v.setUint8(1, op); v.setUint8(2, tagID); v.setUint8(3, 0);
+  v.setUint32(4, requestID, true); v.setUint32(8, lastBoot, true); v.setUint32(12, lastEvent, true);
+  return new Uint8Array(b);
+}
+async function writeControl(bytes, what) {
+  if (!ctrlChar) throw new Error("No Control characteristic");
+  addLog({ dir: "out", src: "Control", bytes, text: what });
+  if (ctrlChar.writeValueWithResponse) await ctrlChar.writeValueWithResponse(bytes);
+  else await ctrlChar.writeValue(bytes);
+}
+async function sendSync() {
+  if (!ctrlChar) return;
+  syncReq = randomReq();
+  setStatus("Syncing", "#e0b000");
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(() => {          // C01 must answer with SYNC_DONE; ask again after 8 s
+    if (syncReq) { addLog({ dir: "info", text: "No SYNC_DONE for 8 s, sending SYNC again" }); sendSync(); }
+  }, 8000);
+  try {
+    await writeControl(controlFrame(OP_SYNC, 0, syncReq, cursor.boot, cursor.event),
+      `SYNC req 0x${syncReq.toString(16).toUpperCase()} · last boot 0x${cursor.boot.toString(16).toUpperCase()} · last event ${cursor.event}`);
+  } catch (e) {
+    addLog({ dir: "info", text: "SYNC write failed: " + e.message });
+  }
+}
+
+// ---------- Event frames (C01 -> PC), 20 bytes ----------
+function handleBytes(bytes, src, sim = false) {
+  const now = Date.now();
+  if (bytes.length === 20 && bytes[0] === 1 && bytes[1] >= 1 && bytes[1] <= 10) {
+    handleEvent(bytes, src, now, sim);
+    return;
+  }
+  // Not a BuddyGuard frame: show it, and try text GPS (NMEA or "lat,lon").
+  const text = asText(bytes);
+  const gps = text ? parseTextGps(text) : null;
+  let note = bytes.length === 20 ? "Not a BuddyGuard frame (wrong version/kind)" : `Not a BuddyGuard frame (${bytes.length} bytes, expected 20)`;
+  if (text) note += ` · text: ${text.trim().slice(0, 120)}`;
+  if (gps) {
+    note += gps.valid ? ` · parsed position ${gps.lat.toFixed(6)}, ${gps.lon.toFixed(6)}` : " · GPS text without a fix";
+    applyFix(ensureTag("TXT"), gps.lat, gps.lon, 0, now);
+  }
+  addLog({ dir: "in", src, bytes, text: note, gps: !!gps });
+}
+
+function handleEvent(b, src, now, sim = false) {
+  const v = new DataView(b.buffer, b.byteOffset, 20);
+  const kind = b[1], tagID = b[2], value = b[3];
+  const eventID = v.getUint32(4, true), req = v.getUint32(8, true), data = v.getUint32(12, true), boot = v.getUint32(16, true);
+  const label = "T" + String(tagID).padStart(2, "0");
+  const hist = eventID !== 0;
+  const idText = hist ? ` #${eventID}` : "";
+
+  if (hist) {
+    const key = boot + ":" + eventID;
+    if (seenEvents.has(key)) { addLog({ dir: "in", src, bytes: b, text: `Duplicate event${idText} (already handled, ignored)` }); return; }
+    seenEvents.add(key);
+    if (!sim) {   // simulated frames never move the real sync cursor
+      if (boot !== cursor.boot) cursor = { boot, event: eventID };
+      else if (eventID > cursor.event) cursor.event = eventID;
+    }
+  }
+
+  let text = "", isGps = false, isSnap = false;
+  switch (kind) {
+    case 1: { // TAG_STATE
+      if (tagID < 1 || tagID > 8) { text = "TAG_STATE tag outside 1..8, ignored"; break; }
+      const t = ensureTag(tagID);
+      // 0..3 are in the README. Anything else (e.g. 4 from a newer C01) is shown as "State N", not dropped:
+      // the heartbeat in `data` is still valid.
+      t.status = value === 2 ? "missing" : value === 0 ? "notseen" : value <= 3 ? "online" :
+                 value === STATE_MAINT ? "maint" : "other";
+      if (value !== 2) t.lora = undefined;
+      t.rawState = value;
+      if (data !== 0xFFFFFFFF) t.hb = now - data;
+      else if (!hist) t.hb = null;
+      isSnap = !hist;
+      text = `TAG_STATE ${label} ${STATE_NAMES[value] || (value === STATE_MAINT ? "MAINTENANCE" : "undefined state " + value)}${idText}${hist ? "" : " (snapshot)"} · heartbeat ${data === 0xFFFFFFFF ? "unknown" : data + " ms ago"}`;
+      if (hist && value === 2) {
+        addAlert("Missing", label, now - (data === 0xFFFFFFFF ? 0 : data));
+        if (!syncReq && !sim) notifyMissing(t);
+      }
+      if (hist && value === 3) addAlert("Recovered", label, now - (data === 0xFFFFFFFF ? 0 : data));
+      if (hist && value > STATE_MAINT) {
+        addAlert(`State ${value}`, label, now - (data === 0xFFFFFFFF ? 0 : data));
+      }
+      break;
+    }
+    case 2: { // SOS: value 0 = SOS button, value 1 = fall / impact detected by the tag [ext]
+      const fall = value === SOS_FALL;
+      text = `${fall ? "FALL (SOS value 1)" : "SOS"} ${label}${idText} · ${data} ms ago`;
+      if (tagID < 1 || tagID > 8) { text += " (tag outside 1..8, ignored)"; break; }
+      if (!hist) { text += " (event_id 0, ignored per protocol)"; break; }
+      const when = now - data;
+      addAlert(fall ? "Fall" : "SOS", label, when);
+      raiseAlarm(fall ? "fall" : "sos", ensureTag(tagID), when, { replay: !!syncReq && !sim, sim, eventId: eventID, boot });
+      break;
+    }
+    case 3: { // GATHER_RESULT
+      text = `GATHER_RESULT ${label} ${GATHER_NAMES[value] || value}${idText} · req ${req}`;
+      if (gather && gather.req === req && gather.pending) {
+        if (value === 0) gather.phase = "queued";
+        else if (value === 1) { gather.phase = "started"; gather.at = now - data; gather.pending = false; }
+        else if (value === 2) { gather.phase = "noack"; gather.pending = false; }
+        else if (value === 3) { gather.phase = "rejected"; gather.pending = false; }
+        if (!gather.pending) clearTimeout(gatherTimer);
+      }
+      if (rollCall && rollCall.req === req) {   // C01 may ack ROLL_CALL with the same result codes
+        rollCall.ack = GATHER_NAMES[value] || String(value);
+        if (value === 3) { rollCall.phase = "rejected"; clearTimeout(rollCallTimer); }
+        text += " (roll call reply)";
+      }
+      break;
+    }
+    case 4: { // SYNC_DONE
+      text = `SYNC_DONE ${SYNC_NAMES[value] || value} · req 0x${req.toString(16).toUpperCase()} · newest ${data}`;
+      if (req === syncReq) {
+        syncReq = 0; clearTimeout(syncTimer);
+        if (boot !== cursor.boot) cursor = { boot, event: data };
+        else cursor.event = Math.max(cursor.event, data);
+        synced = true;
+        needsChooser = false;
+        hideLinkLost();
+        setStatus(value === 0 ? "Connected" : "Connected · some history may be missing", "#1f9d55");
+        addLog({ dir: "info", text: "⑥ Sync complete; roll call and gather are ready" });
+        if (value === 1 || value === 2) showGap(value);
+      } else {
+        text += " (not the reply to the latest SYNC, ignored)";
+      }
+      break;
+    }
+    case KIND_FALL: { // Possible Fall (C01 1.6.19): history event, data = ms since C01 received it
+      text = `POSSIBLE_FALL ${label}${idText} · ${data} ms ago`;
+      if (tagID < 1 || tagID > 8) { text += " (tag outside 1..8, ignored)"; break; }
+      if (!hist) { text += " (event_id 0, ignored)"; break; }
+      const when = data < 86400000 ? now - data : now;
+      addAlert("Fall", label, when);
+      raiseAlarm("fall", ensureTag(tagID), when, { replay: !!syncReq && !sim, sim, eventId: eventID, boot });
+      break;
+    }
+    case KIND_POS_STATUS: {
+      const source = data & 0xFF, ageS = (data >>> 8) & 0xFFFF;
+      isGps = true;
+      text = `POSITION_STATUS ${label} ${POS_STATUS_NAMES[value] || "state " + value} · source ${POS_SOURCE_NAMES[source] || source}` +
+             ` · ref ${req} · ${ageS === 0xFFFF ? "C01 has no fix for this tag" : "last fix " + ageS + " s ago"}${idText}`;
+      if (tagID < 1 || tagID > 8) break;
+      const t = ensureTag(tagID);
+      t.posStatus = { status: value, source, ref: req, ageS, time: now };
+      if (source === 0) noteRollCallStatus(label, value, req, now);
+      for (const a of alarms) if (a.key === label && a.eventId === req) a.posStatus = value;
+      break;
+    }
+    case KIND_LORA: {
+      text = `LORA_REACH ${label} ${["Waiting", "LoRa replied", "No LoRa reply"][value] || "state " + value} · Missing event #${req} · ${data} ms ago${idText}`;
+      if (tagID >= 1 && tagID <= 8) ensureTag(tagID).lora = value;
+      break;
+    }
+    case KIND_WIFI: {
+      const who = tagID === 0 ? "C01" : label;
+      text = `WIFI_WINDOW ${who} ${WIFI_RESULT_NAMES[value] || "state " + value} · ${data} min · req ${req}`;
+      if (wifiWin && wifiWin.req === req) {
+        wifiWin.results.set(who, value);
+        maybeFinishWifi();
+      }
+      break;
+    }
+    case KIND_ALERT_STATE: {
+      text = `ALERT_STATE alert #${req} ${value === 1 ? "seen" : value === 2 ? "resolved" : "state " + value} · ${data} ms ago${idText}`;
+      for (const a of alarms) {
+        if (a.eventId !== req || a.boot !== boot) continue;
+        if (value === 1) a.remote = "seen";
+        if (value === 2) a.remote = "resolved";
+        if (!a.acked) { a.acked = true; markAlarmHandled(a); }   // seen / resolved on C01 or another device
+      }
+      break;
+    }
+    case 5: { // TAG_POSITION [ext]: value = fix age s, request_id = lat*1e7, data = lon*1e7
+      isGps = true;
+      if (tagID < 1 || tagID > 8) { text = "TAG_POSITION tag outside 1..8, ignored"; break; }
+      const lat = (req | 0) / 1e7, lon = (data | 0) / 1e7;
+      const ok = validFix(lat, lon);
+      text = `TAG_POSITION ${label} · ${lat.toFixed(7)}, ${lon.toFixed(7)} · ${value === 255 ? "very old/none" : value + " s ago"}${ok ? "" : " · invalid position (no fix yet)"}`;
+      applyFix(ensureTag(tagID), lat, lon, value, now, sim);
+      if (noteRollCallReply(label, ok, now)) text += " · roll call reply";
+      break;
+    }
+  }
+  addLog({ dir: "in", src, bytes: b, text, gps: isGps, snap: isSnap });
+  render();
+}
+
+function applyFix(t, lat, lon, ageS, now, sim = false) {
+  if (!validFix(lat, lon)) { t.searching = true; render(); return; }  // 0,0 never replaces a good fix
+  const time = now - ageS * 1000;
+  if (t.fix && time < t.fix.time) return;                             // older than the shown fix
+  t.fix = { lat, lon, time, sim };
+  t.searching = false;
+  const last = t.trail[t.trail.length - 1];
+  if (!last || dist(last.lat, last.lon, lat, lon) > 3) t.trail.push({ lat, lon, time });
+  t.trail = t.trail.filter((p) => now - p.time < 10 * 60 * 1000).slice(-300);
+  firstFixFit();
+  render();
+}
+
+function asText(bytes) {
+  if (!bytes.length) return null;
+  let printable = 0;
+  for (const c of bytes) if ((c >= 32 && c < 127) || c === 10 || c === 13 || c === 9) printable++;
+  if (printable / bytes.length < 0.9) return null;
+  return new TextDecoder().decode(bytes);
+}
+function nmeaDeg(v, hemi) {
+  const x = parseFloat(v);
+  if (!Number.isFinite(x)) return NaN;
+  const d = Math.floor(x / 100), deg = d + (x - d * 100) / 60;
+  return hemi === "S" || hemi === "W" ? -deg : deg;
+}
+function parseTextGps(s) {
+  const m = s.match(/\$G[A-Z]?(GGA|RMC),[^\r\n*]*/);
+  if (m) {
+    const f = m[0].split(",");
+    if (m[1] === "GGA") {
+      const lat = nmeaDeg(f[2], f[3]), lon = nmeaDeg(f[4], f[5]);
+      return { lat, lon, valid: f[6] !== "0" && validFix(lat, lon) };
+    }
+    const lat = nmeaDeg(f[3], f[4]), lon = nmeaDeg(f[5], f[6]);
+    return { lat, lon, valid: f[2] === "A" && validFix(lat, lon) };
+  }
+  const p = s.match(/(-?\d{1,2}\.\d{3,})\s*[,; ]\s*(-?\d{1,3}\.\d{3,})/);
+  if (p) {
+    const lat = parseFloat(p[1]), lon = parseFloat(p[2]);
+    return { lat, lon, valid: validFix(lat, lon) };
+  }
+  return null;
+}
+function dist(a, b, c, d) {
+  const mLat = 111320, mLon = 111320 * Math.cos(((a + c) / 2) * Math.PI / 180);
+  return Math.hypot((c - a) * mLat, (d - b) * mLon);
+}
+
+function addAlert(kind, label, time) {
+  alerts.unshift({ kind, label, time, seen: false, alarmId: 0 });
+  if (alerts.length > 200) alerts.length = 200;
+}
+
+// ---------- Bluetooth ----------
+// ---------- Session: pick a device once, then (re)connect without the chooser ----------
+// WEB_ROLL_CALL.md "connect and recover": discover Service/Control/Event, attach the Event listener,
+// await startNotifications (needs encryption), write SYNC and wait for kind 4 before enabling controls.
+// On disconnect: drop stale listeners and repeat discovery, subscription and SYNC with the last cursor.
+let synced = false, userDisconnect = false, noAutoReconnect = false;
+let reconnectTimer = null, reconnectAttempt = 0, sessionBusy = false;
+let charListeners = [], needsChooser = false;
+const RECONNECT_DELAYS = [1000, 2000, 4000, 8000, 15000, 30000];
+
+async function connect(acceptAll) {
+  warn("");
+  if (!navigator.bluetooth) {
+    warn("This browser does not support Web Bluetooth. Use <b>Google Chrome</b> and open this page from <b>http://127.0.0.1:8001/…</b> (not by double-clicking the file, and not in Safari).");
+    return;
+  }
+  let picked;
+  try {
+    const opts = acceptAll
+      ? { acceptAllDevices: true, optionalServices: OPTIONAL_SERVICES }
+      : { filters: [{ services: [SVC] }], optionalServices: OPTIONAL_SERVICES };
+    picked = await navigator.bluetooth.requestDevice(opts);
+  } catch (e) {
+    if (e.name === "SecurityError") warn("Chrome needs another press of “Connect C01” to show the device picker.");
+    else if (e.name !== "NotFoundError") warn("Device selection failed: " + e.message);
+    else if (!acceptAll) warn("No device is advertising the BuddyGuard service. C01 may be connected to another device: type <code>bg_ble disconnect</code> on the C01 serial console, or use “Show all Bluetooth devices” and pick it by hand.");
+    return;
+  }
+  await startSession(picked);
+}
+
+// Reuse the device picked earlier (this page) or granted earlier (getDevices, after a reload).
+async function reconnectPrevious() {
+  warn("");
+  if (needsChooser) return connect(false);   // keep the click's user activation for the chooser
+  let dev = device;
+  if (!dev && navigator.bluetooth && navigator.bluetooth.getDevices) {
+    try {
+      const list = await navigator.bluetooth.getDevices();
+      dev = list.find((d) => /BG-C01|BuddyGuard/i.test(d.name || "")) || list[0];
+    } catch {}
+  }
+  if (!dev) return connect(false);
+  await startSession(dev);
+  // Chrome on macOS drops a device from its cache a few minutes after the last scan, and
+  // gatt.connect() then fails at once ("no longer in range"). Scan again through the chooser.
+  if (!(device && device.gatt.connected) && needsChooser) return connect(false);
+}
+
+async function startSession(dev) {
+  if (sessionBusy) return;
+  sessionBusy = true;
+  clearTimeout(reconnectTimer);
+  userDisconnect = false;
+  noAutoReconnect = false;
+  if (device !== dev) {
+    if (device) device.removeEventListener("gattserverdisconnected", onDisconnected);
+    device = dev;
+    device.addEventListener("gattserverdisconnected", onDisconnected);
+  }
+  try {
+    await openSession();
+  } finally {
+    sessionBusy = false;
+    updateReconnectButton();
+  }
+}
+
+function dropListeners() {
+  for (const { c, fn } of charListeners) {
+    try { c.removeEventListener("characteristicvaluechanged", fn); } catch {}
+  }
+  charListeners = [];
+}
+
+async function openSession() {
+  const name = device.name || "device";
+  synced = false;
+  dropListeners();
+  addLog({ dir: "info", text: `① ${reconnectAttempt ? "Reconnecting to" : "Selected"} ${name}, connecting GATT…` });
+  setStatus("Connecting to " + name, "#e0b000");
+  try {
+    let server;
+    try {
+      server = await withTimeout(device.gatt.connect(), 15000, "No connection after 15 s (C01 may not be advertising, or another device is connected to it)");
+    } catch (e) {
+      // A device granted before a reload may need to be heard advertising first.
+      if (!device.watchAdvertisements) throw e;
+      addLog({ dir: "info", text: "   Direct connection failed; waiting for its advertising first…" });
+      await withTimeout(new Promise((resolve, reject) => {
+        const heard = () => { device.removeEventListener("advertisementreceived", heard); resolve(); };
+        device.addEventListener("advertisementreceived", heard);
+        device.watchAdvertisements().catch(reject);
+      }), 10000, "No C01 advertising heard for 10 s (another device may be connected: run bg_ble disconnect on the C01 serial console)");
+      server = await withTimeout(device.gatt.connect(), 15000, "Connection timed out");
+    }
+    addLog({ dir: "info", text: "② GATT connected, discovering services…" });
+    let services;
+    try {
+      services = await server.getPrimaryServices();
+    } catch (e) {
+      throw new Error("Service not found (" + e.message + "). The board must provide the BuddyGuard service " + SVC);
+    }
+    addLog({ dir: "info", text: "③ Services found: " + (services.map((x) => x.uuid).join(", ") || "none") });
+    let subscribed = 0, lastErr = null;
+    ctrlChar = null;
+    for (const s of services) {
+      const chars = await s.getCharacteristics();
+      for (const c of chars) {
+        const pr = ["read", "write", "writeWithoutResponse", "notify", "indicate"].filter((k) => c.properties[k]);
+        addLog({ dir: "info", text: `   characteristic ${shortName(c.uuid)} (${c.uuid})${pr.length ? " properties: " + pr.join(", ") : ""}` });
+        if (c.uuid === CTRL) ctrlChar = c;
+        if (c.properties.notify || c.properties.indicate) {
+          const fn = (ev) => {
+            const dv = ev.target.value;
+            handleBytes(new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength).slice(), shortName(c.uuid));
+          };
+          c.addEventListener("characteristicvaluechanged", fn);
+          charListeners.push({ c, fn });
+          try {
+            await subscribe(c);
+            subscribed++;
+            addLog({ dir: "info", text: `④ Subscribed to ${shortName(c.uuid)} (encrypted link up), waiting for data` });
+          } catch (e) {
+            lastErr = e;
+            addLog({ dir: "info", text: `④ Subscribing to ${shortName(c.uuid)} failed: ${e.message}` });
+          }
+        }
+      }
+    }
+    if (!subscribed) {
+      const why = lastErr
+        ? "Subscription failed: " + lastErr.message + ". The encrypted pairing does not match (C01 still holds an old bond).<br>" +
+          "1. Type <code>bg_ble forget all</code> on the C01 serial console, wait for <code>ble forget result=0</code>, then wait a few seconds;<br>" +
+          "2. Come back here, press “Connect C01”, choose C01, then Pair."
+        : "Connected, but there is no characteristic to subscribe to. The board must provide the Event characteristic " + EVT + " (Indicate or Notify).";
+      warn(why);
+      // Don't hold a link that can't receive anything: C01 would stay "connected" and stop advertising.
+      addLog({ dir: "info", text: "Subscription failed; disconnecting so C01 advertises again (no auto-reconnect until pairing is fixed)" });
+      noAutoReconnect = true;
+      try { device.gatt.disconnect(); } catch {}
+      setStatus("Not connected (subscription failed)", "#d93025");
+      render();
+      return;
+    }
+    reconnectAttempt = 0;
+    $("btnDisconnect").disabled = false;
+    $("btnSync").disabled = !ctrlChar;
+    if (ctrlChar) {
+      addLog({ dir: "info", text: `⑤ Sending SYNC (cursor boot 0x${cursor.boot.toString(16).toUpperCase()} · event ${cursor.event}), waiting for SYNC_DONE…` });
+      await sendSync();
+    } else {
+      setStatus("Connected to " + name + " (receive only)", "#1f9d55");
+      addLog({ dir: "info", text: "⑤ No Control characteristic: receive only (no roll call or gather)" });
+    }
+  } catch (e) {
+    addLog({ dir: "info", text: "❌ Connection failed: " + e.message });
+    setStatus("Not connected", "#8a91a0");
+    try { if (device.gatt.connected) device.gatt.disconnect(); } catch {}
+    if (/no longer in range|out of range|not in range/i.test(e.message) && !device.watchAdvertisements) {
+      // Retrying gatt.connect() cannot help until Chrome scans again (needs a click).
+      needsChooser = true;
+      reconnectAttempt = 0;
+      setStatus("Disconnected · choose C01 again", "#d93025");
+      showLinkLost("Chrome must scan again to reach C01. Press the button on the right and choose BG-C01 in the picker.");
+    } else if (reconnectAttempt) scheduleReconnect();
+    else warn("Connection failed: " + e.message + "<br>C01 accepts one connection at a time: close other tabs, phones or nRF Connect, or type <code>bg_ble disconnect</code> on the C01 serial console, then press “Connect C01”.");
+  }
+  render();
+}
+
+function scheduleReconnect() {
+  if (userDisconnect || noAutoReconnect || !device) return;
+  if (reconnectAttempt >= RECONNECT_DELAYS.length) {
+    setStatus("Disconnected (auto-reconnect failed)", "#d93025");
+    showLinkLost("Auto-reconnect failed " + RECONNECT_DELAYS.length + " times. C01 may be off, out of range or connected to another device.");
+    reconnectAttempt = 0;
+    updateReconnectButton();
+    return;
+  }
+  const delay = RECONNECT_DELAYS[reconnectAttempt++];
+  setStatus(`Disconnected · reconnecting in ${Math.round(delay / 1000)} s (attempt ${reconnectAttempt})`, "#e07b00");
+  clearTimeout(reconnectTimer);
+  reconnectTimer = setTimeout(() => { if (!userDisconnect && device && !device.gatt.connected) startSession(device); }, delay);
+}
+
+function updateReconnectButton() {
+  const b = $("btnReconnect");
+  if (!b) return;
+  const connected = !!(device && device.gatt && device.gatt.connected);
+  b.disabled = connected || sessionBusy || !(device || (navigator.bluetooth && navigator.bluetooth.getDevices));
+  b.textContent = device ? `Reconnect ${device.name || "C01"}` : "Connect last C01";
+}
+
+// macOS pairs/encrypts on the first CCCD write; the first try often fails, the second works.
+async function subscribe(c) {
+  try {
+    await c.startNotifications();
+  } catch (e) {
+    addLog({ dir: "info", text: `   Subscription failed (${e.message}), retrying in 1.5 s…` });
+    await new Promise((r) => setTimeout(r, 1500));
+    await c.startNotifications();
+  }
+}
+function withTimeout(p, ms, msg) {
+  return Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error(msg)), ms))]);
+}
+function shortName(uuid) {
+  if (uuid === EVT) return "Event";
+  if (uuid === CTRL) return "Control";
+  if (uuid.startsWith("6e400003")) return "NUS TX";
+  return uuid.slice(0, 8);
+}
+function onDisconnected() {
+  ctrlChar = null; syncReq = 0; synced = false; clearTimeout(syncTimer);
+  dropListeners();
+  $("btnDisconnect").disabled = true; $("btnSync").disabled = true;
+  if (userDisconnect) {
+    hideLinkLost();
+    setStatus("Disconnected", "#8a91a0");
+    addLog({ dir: "info", text: "Disconnected (you pressed Disconnect)" });
+  } else {
+    setStatus("Disconnected (data may be out of date)", "#d93025");
+    addLog({ dir: "info", text: "Bluetooth link lost unexpectedly (C01 restarted, lost power, went out of range, or encryption failed)" });
+    notifyLinkLost();
+    showLinkLost("C01 disconnected: new alerts cannot reach this page for now (C01 still vibrates). Reconnecting automatically…");
+    if (!sessionBusy) scheduleReconnect();
+  }
+  updateReconnectButton();
+  render();
+}
+
+// ---------- Gather ----------
+async function sendGather() {
+  const t = selected && tags.get(selected);
+  if (!t || !t.id || !ctrlChar || !synced) return;
+  gather = { req: randomReq(), tag: t.key, phase: "sending", pending: true };
+  clearTimeout(gatherTimer);
+  gatherTimer = setTimeout(() => { if (gather && gather.pending) { gather.pending = false; gather.phase = "noack"; render(); } }, 45000);
+  render();
+  try {
+    await writeControl(controlFrame(OP_GATHER, t.id, gather.req, 0, 0), `GATHER ${t.key} req ${gather.req}`);
+  } catch (e) {
+    gather.pending = false; gather.phase = "writefail"; gather.err = e.message;
+  }
+  render();
+}
+
+// ---------- Base OTA mode: Wi-Fi window for C01 + all tags ----------
+// C01 cannot use HTTPS while this page holds the BLE link, so after the results arrive the page
+// disconnects on purpose and does not auto-reconnect. The window ends on its own.
+let wifiWin = null, wifiTimer = null;
+async function sendWifiWindow() {
+  if (!ctrlChar || !synced) return;
+  const minutes = parseInt($("wifiMin").value, 10) || 30;
+  wifiWin = { req: randomReq(), minutes, sentAt: Date.now(), results: new Map(), phase: "sending" };
+  clearTimeout(wifiTimer);
+  wifiTimer = setTimeout(() => finishWifi(true), 15000);
+  render();
+  try {
+    await writeControl(controlFrame(OP_WIFI_WINDOW, 0, wifiWin.req, minutes, 0), `WIFI_WINDOW ${minutes} min req ${wifiWin.req}`);
+    wifiWin.phase = "waiting";
+  } catch (e) {
+    clearTimeout(wifiTimer);
+    wifiWin.phase = "writefail"; wifiWin.err = e.message;
+  }
+  render();
+}
+function maybeFinishWifi() {
+  if (!wifiWin || wifiWin.phase === "done") return;
+  const c01 = wifiWin.results.get("C01");
+  if (c01 === 3) { clearTimeout(wifiTimer); wifiWin.phase = "rejected"; return; }
+  // C01 reports itself first and the queued tags right after; give those frames a moment to arrive.
+  clearTimeout(wifiWin.settle);
+  wifiWin.settle = setTimeout(() => {
+    const pending = [...wifiWin.results.values()].some((v) => v === 0);
+    if (wifiWin.results.get("C01") === 1 && !pending) finishWifi(false);
+  }, 800);
+}
+function finishWifi(timedOut) {
+  if (!wifiWin || wifiWin.phase === "done" || wifiWin.phase === "rejected" || wifiWin.phase === "writefail") return;
+  clearTimeout(wifiTimer);
+  if (!wifiWin.results.has("C01")) { wifiWin.phase = "noreply"; render(); return; }
+  wifiWin.phase = "done";
+  wifiWin.until = wifiWin.sentAt + wifiWin.minutes * 60000;
+  for (const [k, v] of wifiWin.results) if (v === 0) wifiWin.results.set(k, timedOut ? 2 : v);
+  const tagsText = [...wifiWin.results].filter(([k]) => k !== "C01")
+    .map(([k, v]) => `${k} ${v === 1 ? "✅" : "❌ " + (WIFI_RESULT_NAMES[v] || v)}`).join(", ") || "no enrolled tags";
+  $("otaText").textContent = `📶 Base OTA mode until ${clock(new Date(wifiWin.until))}: C01 and the tags are joining Wi-Fi to upload diagnostics and check Memfault for updates (${tagsText}). This page has disconnected Bluetooth; press “Connect C01” when done.`;
+  $("otaBar").style.display = "flex";
+  addLog({ dir: "info", text: "Base OTA mode on; disconnecting Bluetooth so C01 can go online (no auto-reconnect)" });
+  userDisconnect = true;
+  clearTimeout(reconnectTimer);
+  try { if (device && device.gatt.connected) device.gatt.disconnect(); } catch {}
+  render();
+}
+
+// ---------- Link lost (alerts can't reach the page until it reconnects) ----------
+function showLinkLost(text) {
+  $("linkText").textContent = "⚠️ " + text;
+  $("linkBar").style.display = "flex";
+}
+function hideLinkLost() { $("linkBar").style.display = "none"; }
+function notifyLinkLost() {
+  beep([660, 0, 440], 180);
+  if (!("Notification" in window) || Notification.permission !== "granted") return;
+  try {
+    const n = new Notification("⚠️ C01 Bluetooth lost", {
+      body: "New alerts cannot reach this page; C01 still vibrates. Return to the page to reconnect.",
+      tag: "bg-link",
+    });
+    n.onclick = () => { window.focus(); n.close(); };
+  } catch {}
+}
+
+// ---------- History gap (SYNC_DONE 1 / 2) ----------
+function showGap(value) {
+  $("gapText").textContent = value === 2
+    ? "⚠️ C01 restarted: alerts from before the restart are lost. Tag states are current; confirm any open alert in person."
+    : "⚠️ Some history is missing: the link was down too long and C01 keeps only the last 32 records. Tag states are current.";
+  $("gapBar").style.display = "flex";
+}
+
+// ---------- Missing: lighter than SOS / fall (notification + two short beeps) ----------
+function notifyMissing(t) {
+  beep([880, 0, 880], 140);
+  if (!("Notification" in window) || Notification.permission !== "granted") return;
+  try {
+    const n = new Notification(`⚠️ ${t.label} missing`, {
+      body: "C01 is contacting this tag over LoRa and requesting its position.",
+      tag: "bg-missing-" + t.key,
+    });
+    n.onclick = () => { window.focus(); n.close(); };
+  } catch {}
+}
+function beep(freqs, ms) {
+  if (!audioCtx || audioCtx.state !== "running") return;
+  try {
+    let t0 = audioCtx.currentTime;
+    for (const f of freqs) {
+      if (f) {
+        const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+        o.frequency.value = f; g.gain.value = 0.05;
+        o.connect(g).connect(audioCtx.destination);
+        o.start(t0); o.stop(t0 + ms / 1000);
+      }
+      t0 += ms / 1000;
+    }
+  } catch {}
+}
+
+// ---------- Alarm: SOS and fall (full-screen, siren, system notification) ----------
+const alarms = [];          // newest last; { id, kind: "fall"|"sos", key, tagId, label, when, replay, test, acked }
+let alarmSeq = 0, alarmHidden = false, alarmMuted = false;
+let audioCtx = null, siren = null, titleTimer = null;
+const BASE_TITLE = document.title;
+
+function raiseAlarm(kind, t, when, opts = {}) {
+  const a = { id: ++alarmSeq, kind, key: t.key, tagId: t.id, label: t.label, when,
+              replay: !!opts.replay, sim: !!opts.sim, via: opts.via || "",
+              eventId: opts.eventId || 0, boot: opts.boot || 0, posStatus: undefined, remote: "", acked: false };
+  alarms.push(a);
+  const al = alerts.find((x) => !x.alarmId && x.label === a.label && (x.kind === "SOS" || x.kind.startsWith("Fall")));
+  if (al) al.alarmId = a.id;
+  t.alarm = kind;
+  alarmHidden = false;
+  alarmMuted = false;
+  startSiren();
+  startTitleFlash(`${a.label} ${kind === "fall" ? "fell" : "SOS"}`);
+  sendAlarmNotification(a);
+  if (t.fix && useLeaflet) map.setView([t.fix.lat, t.fix.lon], 18);
+  // No roll call here: C01 asks the tag for the incident fix itself and reports it as kind 7 / kind 5.
+  addLog({ dir: "info", text: `🚨 Alarm: ${a.label} ${kind === "fall" ? "fall (impact detected)" : "SOS"}${a.sim ? " (simulated)" : ""}` });
+  render();
+}
+
+function openAlarms() { return alarms.filter((a) => !a.acked); }
+
+function alarmTexts(a) {
+  const t = tags.get(a.key);
+  const title = `${a.label} ${a.kind === "fall" ? "fell!" : "sent SOS!"}`;
+  const sub = `${a.kind === "fall" ? "Tag detected an impact" : "Tag SOS button pressed"}${a.via ? " (" + a.via + ")" : ""} · ${clock(new Date(a.when))} (${ago(a.when)})` +
+              (a.replay ? " · received after reconnect" : "") + (a.sim ? " · simulated" : "");
+  // C01 reports the incident fix with kind 7 (ref = this alert's event ID): 0 waiting, 1 fresh, 2 stale, 3 no fix, 4 no reply
+  const ps = a.posStatus;
+  const note = ps === 0 ? " · getting the position at the fall…" : ps === 2 ? " · no new fix; this is the last known position" :
+               ps === 3 ? " · tag has no GPS fix" : ps === 4 ? " · tag did not reply with a position" : "";
+  let loc;
+  if (t && t.fix) {
+    loc = `📍 ${t.fix.lat.toFixed(6)}, ${t.fix.lon.toFixed(6)} · fix ${ago(t.fix.time)}` +
+          (t.fix.sim ? " (simulated position)" : "") + note + (me ? `\n🧭 ${meDistText(t)}` : "");
+  } else {
+    loc = (ps === 0 ? "Getting position…" : "No fix yet") + (ps === 3 || ps === 4 ? note : (t && t.searching ? " · GPS searching" : ""));
+  }
+  return { title, sub, loc, fix: t && t.fix };
+}
+
+function renderAlarm() {
+  const open = openAlarms();
+  document.body.classList.toggle("alarmOn", open.length > 0 && alarmHidden);
+  if (!open.length) {
+    $("alarm").style.display = "none";
+    $("alarmBar").style.display = "none";
+    stopSiren();
+    stopTitleFlash();
+    return;
+  }
+  const a = open[open.length - 1];
+  const x = alarmTexts(a);
+  $("alarm").style.display = alarmHidden ? "none" : "grid";
+  $("alarmBar").style.display = alarmHidden ? "flex" : "none";
+  $("alarmIcon").textContent = a.kind === "fall" ? "🚨" : "🆘";
+  $("alarmTitle").textContent = x.title;
+  $("alarmSub").textContent = x.sub;
+  $("alarmLoc").textContent = x.loc;
+  $("alarmGmaps").style.display = x.fix ? "" : "none";
+  if (x.fix) $("alarmGmaps").href = `https://www.google.com/maps?q=${x.fix.lat.toFixed(6)},${x.fix.lon.toFixed(6)}`;
+  $("alarmMore").textContent = open.length > 1 ? `${open.length - 1} more open alarm(s)` : "";
+  $("alarmSound").textContent = audioCtx && audioCtx.state === "running" ? "" : "(Sound is off: tap anywhere on the page)";
+  $("alarmBarText").textContent = `🚨 ${x.title} ${clock(new Date(a.when))} · ${x.loc}`;
+}
+
+// Acknowledge the newest open alarm. The next one (if any) shows straight away.
+function ackAlarm() {
+  const open = openAlarms();
+  if (!open.length) return;
+  const a = open[open.length - 1];
+  a.acked = true;
+  markAlarmHandled(a);
+  sendAlertState(a, OP_SEEN);      // tell C01 the counselor has seen it (C01 confirms with kind 9)
+  render();
+}
+
+function markAlarmHandled(a) {
+  const kind = a.kind === "fall" ? "Fall" : "SOS";
+  const alert = alerts.find((x) => x.alarmId === a.id) ||
+                alerts.find((x) => !x.seen && x.label === a.label && x.kind.startsWith(kind));
+  if (alert) { alert.seen = true; alert.alarmId = a.id; }
+  const t = tags.get(a.key);
+  if (t && !openAlarms().some((x) => x.key === a.key)) t.alarm = null;
+  alarmHidden = false;
+  if (!openAlarms().length) { stopSiren(); stopTitleFlash(); }
+}
+
+// op 4 SEEN / op 5 RESOLVED: 01 op 00 00 | new request_id | alert event ID | C01 boot ID
+async function sendAlertState(a, op) {
+  if (!a.eventId || a.sim || !ctrlChar || !ctrlConnected()) return;
+  try {
+    await writeControl(controlFrame(op, 0, randomReq(), a.eventId, a.boot),
+      `${op === OP_SEEN ? "SEEN" : "RESOLVED"} · alert #${a.eventId} (${a.label})`);
+    if (op === OP_RESOLVED) a.resolvedSent = true;
+  } catch (e) {
+    addLog({ dir: "info", text: "Could not notify C01: " + e.message });
+  }
+}
+
+function resolveAlarm(id) {
+  const a = alarms.find((x) => x.id === id);
+  if (!a) return;
+  if (!a.acked) { a.acked = true; markAlarmHandled(a); }
+  a.remote = a.remote || "resolving";
+  sendAlertState(a, OP_RESOLVED);
+  render();
+}
+
+function showAlarmOnMap() {
+  const open = openAlarms();
+  if (!open.length) return;
+  const t = tags.get(open[open.length - 1].key);
+  alarmHidden = true;
+  alarmMuted = true;
+  stopSiren();   // looking at the map: keep the red bar, stop the noise
+  if (t && t.fix && useLeaflet) {
+    if (me) map.fitBounds([[me.lat, me.lon], [t.fix.lat, t.fix.lon]], { padding: [60, 60], maxZoom: 19 });
+    else map.setView([t.fix.lat, t.fix.lon], 19);
+  }
+  $("map").scrollIntoView({ behavior: "smooth", block: "center" });
+  render();
+}
+
+// ---------- Simulate a fall signal (button or F key): debug indoors without GPS ----------
+// Feeds the frames C01 1.6.19 sends (docs/WEB_ROLL_CALL.md) through the normal receive path:
+//   1) Possible Fall (kind 6, history event)
+//   2) POSITION_STATUS waiting (kind 7, source 2 = possible fall, ref = the fall's event ID)
+//   3) 1.5 s later: TAG_POSITION (kind 5) at a test coordinate on the Penn Engineering quad + POSITION_STATUS fresh
+// Uses its own boot_id, so the real sync cursor / de-duplication with C01 is untouched.
+const SIM_BOOT = 0x5155AA01;
+const SIM_BASE = { lat: 39.952180, lon: -75.190550 };
+let simEventId = 1;
+function eventBytes(kind, tag, value, eventID, req, data, boot) {
+  const b = new Uint8Array(20), v = new DataView(b.buffer);
+  b[0] = 1; b[1] = kind; b[2] = tag; b[3] = value;
+  v.setUint32(4, eventID, true); v.setUint32(8, req >>> 0, true); v.setUint32(12, data >>> 0, true); v.setUint32(16, boot, true);
+  return b;
+}
+function simulateFallSignal() {
+  unlockAudio();
+  askNotify();
+  const sel = selected && tags.get(selected);
+  const t = sel && sel.id ? sel : ensureTag(1);
+  const lat = SIM_BASE.lat + (Math.random() - 0.5) * 0.00024;    // about ±13 m
+  const lon = SIM_BASE.lon + (Math.random() - 0.5) * 0.00030;
+  const id = simEventId++;
+  addLog({ dir: "info", text: `Simulation: C01 sends a possible fall and position for ${t.label} (not a real signal)` });
+  handleBytes(eventBytes(KIND_FALL, t.id, 0, id, 0, 300, SIM_BOOT), "Sim", true);
+  handleBytes(eventBytes(KIND_POS_STATUS, t.id, 0, 0, id, 2 | (0xFFFF << 8), SIM_BOOT), "Sim", true);
+  setTimeout(() => {
+    handleBytes(eventBytes(5, t.id, 1, 0, Math.round(lat * 1e7), Math.round(lon * 1e7), SIM_BOOT), "Sim", true);
+    handleBytes(eventBytes(KIND_POS_STATUS, t.id, 1, 0, id, 2 | (1 << 8), SIM_BOOT), "Sim", true);
+  }, 1500);
+}
+
+// Siren: two tones, 0.45 s each, until acknowledged or "Show on map".
+function unlockAudio() {
+  try {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === "suspended") audioCtx.resume();
+  } catch {}
+  // An alarm that arrived before sound was allowed starts ringing on the first click.
+  if (!siren && !alarmMuted && !alarmHidden && openAlarms().length) startSiren();
+}
+function startSiren() {
+  if (siren || !audioCtx) return;
+  try {
+    const osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
+    osc.type = "square";
+    gain.gain.value = 0.06;
+    osc.connect(gain).connect(audioCtx.destination);
+    osc.frequency.value = 960;
+    osc.start();
+    let high = true;
+    const timer = setInterval(() => {
+      high = !high;
+      osc.frequency.setValueAtTime(high ? 960 : 640, audioCtx.currentTime);
+    }, 450);
+    siren = { osc, timer };
+  } catch {}
+}
+function stopSiren() {
+  if (!siren) return;
+  clearInterval(siren.timer);
+  try { siren.osc.stop(); } catch {}
+  siren = null;
+}
+
+function startTitleFlash(text) {
+  stopTitleFlash();
+  let on = false;
+  titleTimer = setInterval(() => { on = !on; document.title = on ? "🚨 " + text : BASE_TITLE; }, 800);
+}
+function stopTitleFlash() {
+  if (titleTimer) clearInterval(titleTimer);
+  titleTimer = null;
+  document.title = BASE_TITLE;
+}
+
+// macOS system notification (Chrome needs the site permission AND macOS: System Settings › Notifications › Google Chrome).
+async function askNotify() {
+  if (!("Notification" in window)) { updateNotifyButton(); return; }
+  if (Notification.permission === "default") {
+    try { await Notification.requestPermission(); } catch {}
+  }
+  updateNotifyButton();
+}
+function updateNotifyButton() {
+  const b = $("btnNotify");
+  if (!("Notification" in window)) { b.textContent = "🔕 Notifications not supported"; b.className = "off"; return; }
+  const p = Notification.permission;
+  b.textContent = p === "granted" ? "🔔 Notifications on" : p === "denied" ? "🔕 Notifications blocked" : "🔔 Enable notifications";
+  b.className = p === "granted" ? "on" : p === "denied" ? "off" : "";
+  b.title = p === "denied" ? "Tap the icon left of the address bar → Site settings → Notifications → Allow, then reload" : "";
+}
+function sendAlarmNotification(a) {
+  if (!("Notification" in window) || Notification.permission !== "granted") return;
+  const x = alarmTexts(a);
+  try {
+    const n = new Notification(`🚨 ${x.title}`, {
+      body: `${x.sub}\n${x.loc}`,
+      tag: "bg-alarm-" + a.key,
+      renotify: true,
+      requireInteraction: true,
+    });
+    n.onclick = () => { window.focus(); alarmHidden = false; render(); n.close(); };
+  } catch (e) {
+    addLog({ dir: "info", text: "Notification failed: " + e.message });
+  }
+}
+
+// ---------- Roll call (op 3) ----------
+// Control, 16 bytes: 01 03 00 00 | request_id (new random non-zero per click) | 0 | 0.
+// C01 (app_ble.c) only accepts tag_id 0 here and asks every enrolled tag for one fix.
+// Replies are the normal TAG_POSITION frames (kind 5): every position after the click counts.
+async function sendRollCall(targetOverride, reason) {
+  if (!ctrlChar || !synced) return;
+  const target = 0;   // the firmware rejects a non-zero tag byte for ROLL_CALL
+  let expected;
+  if (target) {
+    expected = ["T" + String(target).padStart(2, "0")];
+  } else {
+    expected = [...tags.values()].filter((t) => t.id && t.status !== "notseen").map((t) => t.key);
+    if (!expected.length) expected = DISPLAYED.map((id) => "T" + String(id).padStart(2, "0"));
+  }
+  rollCall = { req: randomReq(), target, sentAt: Date.now(), expected, replies: new Map(), phase: "sending" };
+  clearTimeout(rollCallTimer);
+  rollCallTimer = setTimeout(() => {
+    if (rollCall && (rollCall.phase === "waiting" || rollCall.phase === "sending")) { rollCall.phase = "done"; render(); }
+  }, ROLL_CALL_TIMEOUT_MS);
+  render();
+  const rc = rollCall;
+  try {
+    await writeControl(controlFrame(OP_ROLL_CALL, target, rc.req, 0, 0),
+      `ROLL_CALL ${target ? expected[0] : "all tags (tag_id 0)"} · req ${rc.req}${reason ? " · " + reason : ""}`);
+    if (rc.phase === "sending") rc.phase = "waiting";
+  } catch (e) {
+    rc.phase = "writefail"; rc.err = e.message;
+    clearTimeout(rollCallTimer);
+  }
+  render();
+}
+
+function noteRollCallReply(key, valid, now) {
+  const rc = rollCall;
+  if (!rc || rc.phase === "writefail" || rc.phase === "rejected") return false;
+  if (now < rc.sentAt || now - rc.sentAt > ROLL_CALL_WINDOW_MS) return false;
+  if (rc.target && key !== rc.expected[0]) return false;
+  if (!rc.replies.has(key)) rc.replies.set(key, { time: now, valid });
+  if (!rc.expected.includes(key)) rc.expected.push(key);       // a tag we didn't expect answered "all"
+  if (rc.expected.every((k) => rc.replies.has(k))) { rc.phase = "done"; clearTimeout(rollCallTimer); }
+  return true;
+}
+
+// Kind 7 for a roll call: 1 fresh / 2 stale / 3 no fix count as answered, 4 = no reply.
+function noteRollCallStatus(key, status, ref, now) {
+  const rc = rollCall;
+  if (!rc || rc.req !== ref) return;
+  rc.status = rc.status || new Map();
+  rc.status.set(key, status);
+  if (!rc.expected.includes(key)) rc.expected.push(key);
+  if (status >= 1 && status <= 3 && !rc.replies.has(key)) rc.replies.set(key, { time: now, valid: status !== 3 });
+  const settled = (k) => rc.replies.has(k) || (rc.status && rc.status.get(k) === 4);
+  if (rc.expected.every(settled)) { rc.phase = "done"; clearTimeout(rollCallTimer); }
+}
+
+function rollCallLine(key) {
+  const rc = rollCall;
+  if (!rc || !rc.expected.includes(key)) return "";
+  if (rc.status && rc.status.get(key) === 4 && !rc.replies.has(key)) return `<div style="color:#d93025">Roll call: tag did not reply</div>`;
+  const r = rc.replies.get(key);
+  if (r) return `<div>Roll call: ✅ replied ${clock(new Date(r.time))}${r.valid ? "" : " (no valid fix)"}</div>`;
+  if (rc.phase === "done") return `<div style="color:#d93025">Roll call: no reply</div>`;
+  if (rc.phase === "waiting" || rc.phase === "sending") return `<div>Roll call: waiting…</div>`;
+  return "";
+}
+
+// ---------- Map ----------
+let map = null, markers = new Map(), lines = new Map(), fitted = false;
+const useLeaflet = typeof L !== "undefined";
+if (useLeaflet) {
+  map = L.map("map", { zoomControl: true }).setView(DEFAULT_CENTER, 17);
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    maxZoom: 20, maxNativeZoom: 19, crossOrigin: true, attribution: "© OpenStreetMap"
+  }).addTo(map);
+} else {
+  $("map").style.display = "none";
+  $("fallback").style.display = "block";
+
+}
+function firstFixFit() {
+  if (fitted || !useLeaflet) return;
+  const pts = [...tags.values()].filter((t) => t.fix).map((t) => [t.fix.lat, t.fix.lon]);
+  if (!pts.length) return;
+  if (me) map.fitBounds([[me.lat, me.lon], ...pts], { padding: [50, 50], maxZoom: 18 });
+  else map.setView(pts[0], 18);
+  fitted = true;
+}
+function ringColor(t) {
+  if (t.alarm) return "#d93025";
+  return t.status === "online" ? "#1f9d55" : t.status === "missing" ? "#e07b00" : t.status === "other" ? "#5b3cc4" :
+         t.status === "maint" ? "#5b3cc4" : "#8a91a0";
+}
+function drawMap() {
+  const withFix = [...tags.values()].filter((t) => t.fix);
+  $("noFix").style.display = withFix.length || me ? "none" : "block";
+  if (useLeaflet) {
+    drawMe();
+    for (const t of tags.values()) {
+      if (!t.fix) continue;
+      const stale = Date.now() - t.fix.time > 30000 || !ctrlConnected();
+      const html = `<div class="pin${t.alarm ? " alarm" : ""}" style="--ring:${ringColor(t)};background:${t.alarm ? "#d93025" : stale ? "#8a91a0" : "#2f6fed"}">${t.key === "TXT" ? "TX" : t.id}</div>`;
+      const icon = L.divIcon({ html, className: "", iconSize: [30, 30], iconAnchor: [15, 15] });
+      const tip = `${t.label} · ${t.fix.lat.toFixed(6)}, ${t.fix.lon.toFixed(6)} · fix ${ago(t.fix.time)}${t.fix.sim ? " (simulated)" : ""}`;
+      let m = markers.get(t.key);
+      if (!m) {
+        m = L.marker([t.fix.lat, t.fix.lon], { icon }).addTo(map).on("click", () => { selected = t.key; render(); });
+        m.bindTooltip(tip);
+        m._bgHtml = html;
+        markers.set(t.key, m);
+      } else {
+        m.setLatLng([t.fix.lat, t.fix.lon]);
+        if (m._bgHtml !== html) { m.setIcon(icon); m._bgHtml = html; }   // don't rebuild the pin every second
+        m.setTooltipContent(tip);
+      }
+      const latlngs = t.trail.map((p) => [p.lat, p.lon]);
+      let pl = lines.get(t.key);
+      if (!pl) { pl = L.polyline(latlngs, { color: "#2f6fed", weight: 3, opacity: .55 }).addTo(map); lines.set(t.key, pl); }
+      else pl.setLatLngs(latlngs);
+    }
+    return;
+  }
+  // Fallback: plain canvas with relative positions (tags + the counselor).
+  const cv = $("fallback"), r = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+  cv.width = r.width * dpr; cv.height = r.height * dpr;
+  const g = cv.getContext("2d"); g.scale(dpr, dpr); g.clearRect(0, 0, r.width, r.height);
+  const all = withFix.flatMap((t) => t.trail.concat([t.fix])).concat(me ? [me] : []);
+  if (!all.length) return;
+  let minLat = Math.min(...all.map((p) => p.lat)), maxLat = Math.max(...all.map((p) => p.lat));
+  let minLon = Math.min(...all.map((p) => p.lon)), maxLon = Math.max(...all.map((p) => p.lon));
+  const pad = 0.0003; minLat -= pad; maxLat += pad; minLon -= pad; maxLon += pad;
+  const sx = (lon) => 30 + (lon - minLon) / (maxLon - minLon) * (r.width - 60);
+  const sy = (lat) => r.height - 30 - (lat - minLat) / (maxLat - minLat) * (r.height - 60);
+  for (const t of withFix) {
+    g.strokeStyle = "rgba(47,111,237,.5)"; g.lineWidth = 3; g.beginPath();
+    t.trail.forEach((p, i) => (i ? g.lineTo(sx(p.lon), sy(p.lat)) : g.moveTo(sx(p.lon), sy(p.lat))));
+    g.stroke();
+    const x = sx(t.fix.lon), y = sy(t.fix.lat);
+    g.fillStyle = ringColor(t); g.beginPath(); g.arc(x, y, 12, 0, Math.PI * 2); g.fill();
+    g.fillStyle = "#2f6fed"; g.beginPath(); g.arc(x, y, 9, 0, Math.PI * 2); g.fill();
+    g.fillStyle = "#fff"; g.font = "bold 11px sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
+    g.fillText(t.key === "TXT" ? "TX" : String(t.id), x, y);
+    g.fillStyle = "#1d2330"; g.textAlign = "left"; g.font = "12px sans-serif";
+    g.fillText(`${t.label} ${t.fix.lat.toFixed(6)}, ${t.fix.lon.toFixed(6)}${me ? " · " + meDistText(t) : ""}`, x + 16, y);
+  }
+  if (me) {
+    const x = sx(me.lon), y = sy(me.lat);
+    g.fillStyle = "#fff"; g.beginPath(); g.arc(x, y, 11, 0, Math.PI * 2); g.fill();
+    g.fillStyle = Date.now() - me.time > 60000 ? "#8a91a0" : "#0b7a4b"; g.beginPath(); g.arc(x, y, 8, 0, Math.PI * 2); g.fill();
+    g.fillStyle = "#0b7a4b"; g.textAlign = "left"; g.textBaseline = "middle"; g.font = "bold 12px sans-serif";
+    g.fillText("Me (counselor)", x + 14, y);
+  }
+}
+function ctrlConnected() { return !!(device && device.gatt && device.gatt.connected) || demoMode; }
+
+// ---------- Counselor position: this phone's own GPS (Geolocation API, no network needed) ----------
+// Tags report their fixes over LoRa -> C01 -> Bluetooth. The counselor's own position comes from the phone
+// running this page, so C01 needs no GPS module. A phone GPS works offline (first fix may take ~1 min outdoors).
+let me = null, meState = "off", meWatch = null, meErr = "", meMarker = null, meCircle = null, meLine = null, meCentered = false;
+const DIRS = ["north", "northeast", "east", "southeast", "south", "southwest", "west", "northwest"];
+function bearing(lat1, lon1, lat2, lon2) {
+  const y = (lon2 - lon1) * Math.cos(((lat1 + lat2) / 2) * Math.PI / 180), x = lat2 - lat1;
+  return (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
+}
+function fmtDist(m) { return m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toFixed(m < 10000 ? 2 : 1)} km`; }
+function meDistText(t) {
+  if (!me || !t || !t.fix) return "";
+  const d = dist(me.lat, me.lon, t.fix.lat, t.fix.lon);
+  if (d < 5) return "right next to you";
+  return `${fmtDist(d)} away · to your ${DIRS[Math.round(bearing(me.lat, me.lon, t.fix.lat, t.fix.lon) / 45) % 8]}`;
+}
+function startMe() {
+  if (meWatch !== null) return;
+  if (!("geolocation" in navigator)) { meState = "unsupported"; render(); return; }
+  if (!window.isSecureContext) { meState = "insecure"; render(); return; }
+  meState = me ? "on" : "asking"; meErr = "";
+  meWatch = navigator.geolocation.watchPosition((p) => {
+    const first = !me;
+    me = { lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy, time: Date.now() };
+    meState = "on"; meErr = "";
+    if (first) addLog({ dir: "info", text: `📍 My location: ${me.lat.toFixed(6)}, ${me.lon.toFixed(6)} · ±${Math.round(me.acc)} m` });
+    if (!meCentered && useLeaflet) {
+      meCentered = true;
+      const pts = [...tags.values()].filter((t) => t.fix).map((t) => [t.fix.lat, t.fix.lon]);
+      if (pts.length) map.fitBounds([[me.lat, me.lon], ...pts], { padding: [50, 50], maxZoom: 18 });
+      else map.setView([me.lat, me.lon], 18);
+    }
+    render();
+  }, (e) => {
+    meErr = e.message || "";
+    if (e.code === 1) { meState = "denied"; stopMe(false); }
+    else if (!me) meState = "searching";      // timeout / no signal yet: the watch keeps running
+    render();
+  }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 30000 });
+  try { localStorage.setItem("bg.me", "1"); } catch {}
+  render();
+}
+function stopMe(forget = true) {
+  if (meWatch !== null) navigator.geolocation.clearWatch(meWatch);
+  meWatch = null;
+  if (forget) {
+    me = null; meState = "off";
+    try { localStorage.setItem("bg.me", "0"); } catch {}
+  }
+  render();
+}
+function drawMe() {
+  if (!me) {
+    for (const l of [meMarker, meCircle, meLine]) if (l) map.removeLayer(l);
+    meMarker = meCircle = meLine = null;
+    return;
+  }
+  const stale = Date.now() - me.time > 60000;
+  const html = `<div class="mePin${stale ? " stale" : ""}"></div>`;
+  if (!meMarker) {
+    meCircle = L.circle([me.lat, me.lon], { radius: me.acc, color: "#0b7a4b", weight: 1, fillOpacity: .08, interactive: false }).addTo(map);
+    meMarker = L.marker([me.lat, me.lon], { icon: L.divIcon({ html, className: "", iconSize: [22, 22], iconAnchor: [11, 11] }), zIndexOffset: -100 }).addTo(map);
+    meMarker.bindTooltip("Me (counselor)");
+    meMarker._bgHtml = html;
+  } else {
+    meMarker.setLatLng([me.lat, me.lon]);
+    meCircle.setLatLng([me.lat, me.lon]).setRadius(me.acc);
+    if (meMarker._bgHtml !== html) { meMarker.setIcon(L.divIcon({ html, className: "", iconSize: [22, 22], iconAnchor: [11, 11] })); meMarker._bgHtml = html; }
+  }
+  // Dashed line from the counselor to a tag in alarm (or the selected tag).
+  const t = [...tags.values()].find((x) => x.alarm && x.fix) || (selected && tags.get(selected));
+  if (t && t.fix) {
+    const ll = [[me.lat, me.lon], [t.fix.lat, t.fix.lon]], color = t.alarm ? "#d93025" : "#0b7a4b";
+    if (!meLine) meLine = L.polyline(ll, { color, weight: 3, dashArray: "6 8", interactive: false }).addTo(map);
+    else meLine.setLatLngs(ll).setStyle({ color });
+  } else if (meLine) { map.removeLayer(meLine); meLine = null; }
+}
+function renderMe() {
+  $("btnMe").classList.toggle("on", meWatch !== null);
+  $("btnMe").textContent = meWatch !== null ? "📍 My location · on" : "📍 My location";
+  const box = $("meBox");
+  const text = {
+    asking: "Locating you… (go outside; the first fix can take a minute)",
+    searching: "Still searching for GPS… (go outside, away from tall buildings)",
+    denied: "No location permission: tap the icon left of the address bar, allow Location, then press “📍 My location”",
+    unsupported: "This browser cannot get a location",
+    insecure: "Open the page over https or localhost to use location",
+  }[meState];
+  if (meState === "off") { box.style.display = "none"; return; }
+  box.style.display = "flex";
+  $("btnCenterMe").style.display = me ? "" : "none";
+  $("meText").textContent = me
+    ? `My location ±${Math.round(me.acc)} m · ${ago(me.time)}${Date.now() - me.time > 60000 ? " (weak signal)" : ""}`
+    : text;
+}
+function centerMe() {
+  if (!me || !useLeaflet) return;
+  const t = [...tags.values()].find((x) => x.alarm && x.fix) || (selected && tags.get(selected));
+  if (t && t.fix) map.fitBounds([[me.lat, me.lon], [t.fix.lat, t.fix.lon]], { padding: [60, 60], maxZoom: 19 });
+  else map.setView([me.lat, me.lon], Math.max(map.getZoom(), 17));
+}
+
+// ---------- Offline: service worker caches the page, Leaflet and every map tile you have looked at ----------
+let tileCount = 0;
+async function updateTileCount() {
+  try {
+    if (!window.caches) return;
+    const c = await caches.open("bg-tiles-v1");
+    tileCount = (await c.keys()).length;
+  } catch {}
+}
+function renderMapNote() {
+  const base = useLeaflet ? "Map tiles: OpenStreetMap" : "Map tiles not loaded; showing relative positions only";
+  const net = navigator.onLine ? "online" : "offline";
+  const cached = tileCount ? ` · ${tileCount} tiles cached` : "";
+  $("mapNote").textContent = `${base} · ${net}${cached}`;
+}
+
+// ---------- Keep the phone screen on while connected (Screen Wake Lock) ----------
+let wakeLock = null, wakeBusy = false;
+async function keepAwake(on) {
+  if (wakeBusy) return;
+  wakeBusy = true;
+  try {
+    if (on && !wakeLock && "wakeLock" in navigator && document.visibilityState === "visible") {
+      wakeLock = await navigator.wakeLock.request("screen");
+      wakeLock.addEventListener("release", () => { wakeLock = null; });
+    } else if (!on && wakeLock) { await wakeLock.release(); wakeLock = null; }
+  } catch {} finally { wakeBusy = false; }
+}
+
+// ---------- Render ----------
+function renderWifi() {
+  $("btnWifi").disabled = !ctrlChar || !synced || !!(wifiWin && (wifiWin.phase === "sending" || wifiWin.phase === "waiting"));
+  let wt = "Press at base: C01 and the tags turn on Wi-Fi, upload diagnostics and check Memfault for updates, then turn it off automatically.";
+  if (!ctrlChar && !(wifiWin && wifiWin.phase === "done")) wt = "Connect C01 to switch to base OTA mode.";
+  if (wifiWin) {
+    const list = [...wifiWin.results].map(([k, v]) => `${k}: ${WIFI_RESULT_NAMES[v] || v}`).join(" · ");
+    wt = { sending: "Sending…", waiting: "Waiting for C01 and tags… " + list,
+           done: `On until ${wifiWin.until ? clock(new Date(wifiWin.until)) : ""} · ${list}`,
+           rejected: "C01 firmware has no Wi-Fi window (needs 1.6.22 or later)",
+           noreply: "No reply from C01 (old firmware?)",
+           writefail: "Not delivered to C01: " + (wifiWin.err || "") }[wifiWin.phase] || wt;
+  }
+  $("wifiText").textContent = wt;
+}
+
+function render() {
+  renderWifi();
+  // Tags (T01–T03 always; other tags only once they appear)
+  const list = [...tags.values()].filter((t) => DISPLAYED.includes(t.id) || t.fix || t.status !== "notseen" || t.alarm);
+  $("tags").innerHTML = list.map((t) => {
+    const badge = t.key === "TXT" ? "" :
+      `<span class="badge b-${t.status}">${t.status === "online" ? "Online" : t.status === "missing" ? "Missing" : t.status === "other" ? "State " + t.rawState : t.status === "maint" ? "Maintenance" : "Not seen"}</span>`;
+    const sos = t.alarm ? `<span class="badge b-sos">${t.alarm === "fall" ? "FALL" : "SOS"}</span>` : "";
+    const lora = t.status === "missing" && t.lora !== undefined
+      ? [" (contacting over LoRa…)", " (reachable over LoRa)", " (not reachable over LoRa either)"][t.lora] || "" : "";
+    const missPos = t.status === "missing" && t.posStatus && t.posStatus.source === 3
+      ? `<div>Position after missing: ${POS_STATUS_NAMES[t.posStatus.status] || t.posStatus.status}</div>` : "";
+    const hb = t.key === "TXT" ? "" : `<div>${t.hb ? "Last heartbeat " + ago(t.hb) : "No heartbeat yet"}${lora}</div>`;
+    const loc = t.fix
+      ? `<div>📍 ${t.fix.lat.toFixed(6)}, ${t.fix.lon.toFixed(6)} · ${ago(t.fix.time)}${t.fix.sim ? " · simulated position" : ""}${t.searching ? " · GPS searching" : ""}</div>`
+      : `<div>No fix yet${t.searching ? " · GPS searching" : ""}</div>`;
+    const near = me && t.fix ? `<div class="me">🧭 ${meDistText(t)}</div>` : "";
+    return `<div class="tag ${selected === t.key ? "sel" : ""}" data-key="${t.key}">
+      <div><div class="name">${t.label}</div><div class="lines">${hb}${loc}${near}${missPos}${rollCallLine(t.key)}</div></div>${badge}${sos}</div>`;
+  }).join("");
+  document.querySelectorAll(".tag").forEach((el) => el.onclick = () => {
+    selected = el.dataset.key;
+    const t = tags.get(selected);
+    if (t && t.fix && useLeaflet) map.setView([t.fix.lat, t.fix.lon], Math.max(map.getZoom(), 18));
+    render();
+  });
+
+  // Roll call
+  $("btnRollCall").disabled = !ctrlChar || !synced || !!(rollCall && rollCall.phase === "sending");
+  let rt;
+  if (!ctrlChar) rt = "Connect C01 (needs the Control characteristic) to start a roll call.";
+  else if (!synced) rt = "Wait for C01 to finish syncing (SYNC_DONE) before a roll call.";
+  else if (!rollCall) rt = "Press to ask every enrolled tag for its position; replies update the map.";
+  else {
+    const rc = rollCall, got = rc.expected.filter((k) => rc.replies.has(k));
+    const ack = rc.ack ? ` · C01: ${rc.ack}` : "";
+    if (rc.phase === "writefail") rt = "Roll call not delivered to C01: " + rc.err;
+    else if (rc.phase === "rejected") rt = "C01 rejected the roll call" + ack;
+    else if (rc.phase === "sending") rt = "Sending roll call…";
+    else if (rc.phase === "waiting") rt = `Roll call… (req ${rc.req}) replied ${got.length}/${rc.expected.length}${ack}`;
+    else {
+      const missing = rc.expected.filter((k) => !rc.replies.has(k));
+      rt = (missing.length ? `Roll call done: no reply from ${missing.join(", ")}` : `✅ Roll call complete: ${got.join(", ")} all replied`) +
+           ` · ${clock(new Date(rc.sentAt))} · req ${rc.req}${ack}`;
+    }
+  }
+  $("rcText").textContent = rt;
+
+  // Gather
+  const t = selected && tags.get(selected);
+  const canGather = !!ctrlChar && synced && t && t.id && t.status !== "notseen" && !(gather && gather.pending);
+  $("btnGather").disabled = !canGather;
+  $("btnGather").textContent = t && t.id ? "Gather " + t.key : "Gather";
+  let gt = "";
+  if (gather && gather.pending && t && gather.tag !== t.key) gt = `Waiting for the result from ${gather.tag}…`;
+  else if (gather && t && gather.tag === t.key) {
+    gt = { sending: "Sending…", queued: "Sending… (queued on C01)",
+           started: "✅ Short vibration started · " + (gather.at ? clock(new Date(gather.at)) : ""),
+           noack: "No confirmation: the tag sent no LoRa ACK", rejected: "C01 rejected (tag not seen or radio busy)",
+           writefail: "Not delivered to C01: " + (gather.err || "") }[gather.phase];
+  } else if (!ctrlChar) gt = "Connect C01 (needs the Control characteristic) to gather.";
+  else if (!t) gt = "Select a tag above first.";
+  else if (t.status === "notseen") gt = t.key + " has not been seen yet.";
+  $("gatherText").textContent = gt;
+
+  // Alerts + SOS bar
+  $("alerts").innerHTML = alerts.length
+    ? alerts.map((x) => {
+        const a = x.alarmId ? alarms.find((y) => y.id === x.alarmId) : null;
+        let tail = x.seen ? " · handled" : "";
+        if (a && a.remote === "seen") tail += " · C01: seen";
+        if (a && a.remote === "resolving") tail += " · telling C01 it is resolved…";
+        if (a && a.remote === "resolved") tail += " · C01: resolved";
+        const btn = a && a.eventId && !a.sim && a.remote !== "resolved"
+          ? ` <button class="mini" data-resolve="${a.id}">Resolved</button>` : "";
+        const color = x.kind === "SOS" || x.kind.startsWith("Fall") ? "#d93025" : x.kind === "Recovered" ? "#1f9d55" : "#e07b00";
+        return `<div class="row"><b style="color:${color}">${x.kind}</b> · ${x.label} · ${clock(new Date(x.time))}${tail}${btn}</div>`;
+      }).join("")
+    : `<div class="empty">No alerts</div>`;
+
+  renderAlarm();
+  renderMe();
+  renderMapNote();
+  keepAwake(ctrlConnected() && !demoMode);
+
+  drawMap();
+}
+
+// ---------- Log ----------
+function addLog(e) {
+  e.time = new Date();
+  logRows.unshift(e);
+  if (logRows.length > 500) logRows.length = 500;
+  drawLog();
+}
+function drawLog() {
+  const onlyGps = $("onlyGps").checked, hideSnap = $("hideSnap").checked;
+  const rows = logRows.filter((r) => (!onlyGps || r.gps) && (!hideSnap || !r.snap));
+  $("logCount").textContent = `${logRows.length} entries`;
+  $("log").innerHTML = rows.length ? rows.slice(0, 300).map((r) => {
+    const dir = r.dir === "in" ? "⬇ C01 → page" : r.dir === "out" ? "⬆ page → C01" : "ℹ";
+    return `<div class="row"><div class="meta">${clock(r.time)} · ${dir}${r.src ? " · " + r.src : ""}</div>
+      <div>${escapeHtml(r.text || "")}</div>${r.bytes ? `<div class="hex">${hex(r.bytes)}</div>` : ""}</div>`;
+  }).join("") : `<div class="empty">No data yet</div>`;
+}
+function escapeHtml(s) { return s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+
+// ---------- Demo (README §8 frames, no Bluetooth) ----------
+let demoMode = false;
+function fromHex(s) { return new Uint8Array(s.trim().split(/\s+/).map((x) => parseInt(x, 16))); }
+function runDemo() {
+  demoMode = true;
+  setStatus("Demo data (no Bluetooth)", "#2f6fed");
+  const frames = [
+    "01 01 01 01  00 00 00 00  00 00 00 00  20 03 00 00  04 03 02 01",
+    "01 01 02 01  00 00 00 00  00 00 00 00  20 03 00 00  04 03 02 01",
+    "01 01 03 00  00 00 00 00  44 33 22 11  FF FF FF FF  04 03 02 01",
+    "01 05 02 03  00 00 00 00  D8 9E D0 17  50 A4 2E D3  04 03 02 01",
+    "01 05 01 FF  00 00 00 00  00 00 00 00  00 00 00 00  04 03 02 01",
+    "01 01 01 02  05 00 00 00  00 00 00 00  EC 13 00 00  04 03 02 01",
+    "01 02 02 00  06 00 00 00  00 00 00 00  FA 00 00 00  04 03 02 01",
+  ];
+  frames.forEach((f, i) => setTimeout(() => handleBytes(fromHex(f), "Demo"), 300 * i));
+  // T01 gets a valid fix after a few seconds and walks around (TAG_POSITION frames built like C01 would).
+  let step = 0;
+  setTimeout(function walk() {
+    if (!demoMode) return;
+    const lat = 39.952050 + Math.sin(step / 5) * 0.00008, lon = -75.190800 + Math.cos(step / 5) * 0.0001;
+    const b = new Uint8Array(20), v = new DataView(b.buffer);
+    b[0] = 1; b[1] = 5; b[2] = 1; b[3] = 1;
+    v.setInt32(8, Math.round(lat * 1e7), true); v.setInt32(12, Math.round(lon * 1e7), true); v.setUint32(16, 0x01020304, true);
+    handleBytes(b, "Demo");
+    step++;
+    setTimeout(walk, 2000);
+  }, 4000);
+  // T01 falls (Possible Fall, kind 6, event 8) once it has a position.
+  setTimeout(() => { if (demoMode) handleBytes(fromHex("01 06 01 00  08 00 00 00  00 00 00 00  C8 00 00 00  04 03 02 01"), "Demo"); }, 7000);
+  // A text GPS line, as a board might print over Nordic UART.
+  setTimeout(() => handleBytes(new TextEncoder().encode("$GPGGA,021500.00,3957.2840,N,07511.5150,W,1,07,1.2,20.0,M,,,,*47\r\n"), "Demo NUS"), 2500);
+}
+
+// ---------- Wire up ----------
+$("btnConnect").onclick = () => connect(false);
+$("btnAll").onclick = () => connect(true);
+$("btnSync").onclick = () => sendSync();
+$("btnDisconnect").onclick = () => {
+  userDisconnect = true;
+  clearTimeout(reconnectTimer);
+  if (device && device.gatt.connected) device.gatt.disconnect();
+  updateReconnectButton();
+};
+$("btnReconnect").onclick = () => reconnectPrevious();
+$("linkBtn").onclick = () => reconnectPrevious();
+$("gapClose").onclick = () => { $("gapBar").style.display = "none"; };
+$("btnGather").onclick = () => sendGather();
+$("btnRollCall").onclick = () => sendRollCall();
+$("btnWifi").onclick = () => sendWifiWindow();
+$("otaClose").onclick = () => { $("otaBar").style.display = "none"; };
+$("btnDemo").onclick = () => runDemo();
+$("btnSimFall").onclick = () => simulateFallSignal();
+$("btnMe").onclick = () => (meWatch !== null ? stopMe() : startMe());
+$("btnCenterMe").onclick = () => centerMe();
+document.querySelector(".more").addEventListener("click", (e) => {
+  if (e.target.closest("button")) { $("hdr").classList.remove("showMore"); $("moreBtn").setAttribute("aria-expanded", "false"); }
+});
+$("moreBtn").onclick = () => {
+  const on = $("hdr").classList.toggle("showMore");
+  $("moreBtn").setAttribute("aria-expanded", String(on));
+};
+window.addEventListener("online", () => render());
+window.addEventListener("offline", () => render());
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") render(); });
+$("alerts").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-resolve]");
+  if (b) resolveAlarm(Number(b.dataset.resolve));
+});
+// Keyboard: F = simulate a fall signal (ignored while typing in a field).
+document.addEventListener("keydown", (e) => {
+  if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+  const tagName = (e.target && e.target.tagName) || "";
+  if (tagName === "INPUT" || tagName === "SELECT" || tagName === "TEXTAREA") return;
+  if (e.key === "f" || e.key === "F") { unlockAudio(); simulateFallSignal(); }
+});
+$("btnNotify").onclick = () => askNotify();
+$("alarmAck").onclick = () => ackAlarm();
+$("alarmBarAck").onclick = () => ackAlarm();
+$("alarmMap").onclick = () => showAlarmOnMap();
+$("alarmBarOpen").onclick = () => { alarmHidden = false; render(); };
+// Browsers only play sound / ask for notifications after a click: unlock on the first click anywhere.
+document.addEventListener("click", unlockAudio, true);
+$("btnConnect").addEventListener("click", askNotify);
+$("btnAll").addEventListener("click", askNotify);
+$("btnDemo").addEventListener("click", askNotify);
+$("onlyGps").onchange = drawLog; $("hideSnap").onchange = drawLog;
+$("btnClear").onclick = () => { logRows = []; drawLog(); };
+$("btnCopy").onclick = async () => {
+  const text = logRows.slice().reverse().map((r) => `${clock(r.time)} ${r.dir} ${r.src || ""} ${r.text || ""}${r.bytes ? "\n    " + hex(r.bytes) : ""}`).join("\n");
+  try { await navigator.clipboard.writeText(text); $("btnCopy").textContent = "Copied"; } catch { $("btnCopy").textContent = "Copy failed"; }
+  setTimeout(() => $("btnCopy").textContent = "Copy log", 1500);
+};
+window.addEventListener("resize", () => drawMap());
+setInterval(render, 1000);   // refresh "x s ago"
+if (!window.isSecureContext) {
+  warn("This address is not https, so Chrome blocks Bluetooth and location. On a phone open the <b>https</b> address; on a computer use <b>http://localhost:8001/</b>.");
+} else if (!navigator.bluetooth) {
+  warn("Bluetooth is not available in this browser. On a phone use <b>Chrome on Android</b> (iPhone is not supported); on a computer use <b>Google Chrome</b>.");
+}
+if ("serviceWorker" in navigator && window.isSecureContext && location.protocol.startsWith("http")) {
+  navigator.serviceWorker.register("sw.js").then(() => {
+    addLog({ dir: "info", text: "Offline cache on: the page, the map library and viewed map tiles are stored on this device" });
+    updateTileCount().then(render);
+  }).catch((e) => addLog({ dir: "info", text: "Offline cache not enabled: " + e.message }));
+  setInterval(() => updateTileCount(), 15000);
+}
+try {
+  if (localStorage.getItem("bg.me") === "1") startMe();
+  else if (navigator.permissions) navigator.permissions.query({ name: "geolocation" })
+    .then((st) => { if (st.state === "granted" && localStorage.getItem("bg.me") !== "0") startMe(); }).catch(() => {});
+} catch {}
+updateNotifyButton();
+$("webVer").textContent = WEB_VERSION;
+addLog({ dir: "info", text: "Web version " + WEB_VERSION });
+updateReconnectButton();
+if (navigator.bluetooth && navigator.bluetooth.getDevices) {
+  navigator.bluetooth.getDevices().then((list) => {
+    if (list.length) addLog({ dir: "info", text: "This browser has chosen before: " + list.map((d) => d.name || d.id).join(", ") + " (you can press “Connect last C01”)" });
+  }).catch(() => {});
+}
+render();
+</script>
+</body>
+</html>
