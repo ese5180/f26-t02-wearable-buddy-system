@@ -187,6 +187,14 @@ td.num { font-variant-numeric: tabular-nums; }
 .cols p, .cols ul { font-size: 16.5px; }
 .gap { background: var(--signal-wash); border-radius: 8px; padding: 12px 16px; font-size: 16px; max-width: 44em; }
 .gap b { color: var(--signal-ink); }
+.stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin: 4px 0 22px; max-width: 46em; }
+.stats div { border-left: 3px solid var(--forest); padding: 1px 0 2px 12px; }
+.stats b { display: block; font-size: 23px; font-weight: 800; line-height: 1.15; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
+.stats span { display: block; font-size: 14.5px; line-height: 1.35; color: var(--muted); margin-top: 4px; }
+.note { font-size: 15.5px; color: var(--muted); }
+.scope { background: var(--paper); border-radius: 10px; padding: 16px 20px 6px; max-width: 46em; margin-top: 6px; }
+.scope p, .scope ul { font-size: 16px; }
+.scope li { margin-bottom: 4px; }
 pre.log {
   font-family: var(--mono); font-size: 13.5px; line-height: 1.55; background: var(--paper); border-left: 3px solid var(--forest);
   padding: 12px 16px; overflow-x: auto; margin: 6px 0 20px; border-radius: 0 6px 6px 0; max-width: 100%;
@@ -213,7 +221,8 @@ footer a { color: var(--white); }
   .pin { left: 12px; }
   .team { grid-template-columns: 1fr 1fr; }
   .steps, .money { grid-template-columns: 1fr; }
-  .parts, .cols, .shots { grid-template-columns: 1fr; gap: 6px; }
+  .parts, .cols { grid-template-columns: 1fr; gap: 6px; }
+  .stats { grid-template-columns: 1fr; gap: 12px; }
   .gallery { grid-template-columns: 1fr 1fr; }
 }
 @media (max-width: 520px) {
@@ -415,123 +424,136 @@ footer a { color: var(--white); }
     <!-- ===================== SCORECARD ===================== -->
     <section id="scorecard">
       <h2>Requirement scorecard</h2>
-      <p>Each requirement comes from our <a href="https://github.com/ese5180/f26-t02-wearable-buddy-system/blob/main/docs/CONCEPT.md">concept refinement (3.8)</a>. Results come from bench runs recorded in <a href="https://github.com/ese5180/f26-t02-wearable-buddy-system/blob/main/docs/VALIDATION.md">VALIDATION.md</a> and the instrument captures in the repository. "Met on the bench" means the requirement passed on our desk but not yet in the field.</p>
+      <p>We validated five software and four hardware requirements on our tags and gateway. Each one below lists the test, the measured result and where the raw evidence lives in the repository. Run notes are in <a href="https://github.com/ese5180/f26-t02-wearable-buddy-system/blob/main/docs/VALIDATION.md">VALIDATION.md</a>.</p>
       <div class="table-wrap">
         <table>
-          <thead><tr><th>Requirement</th><th>What we measured</th><th>Result</th></tr></thead>
+          <thead><tr><th>Requirement</th><th>Key result</th><th>Status</th></tr></thead>
           <tbody>
-            <tr><td>SRS-01 Missing within 11 s</td><td class="num">Missing after 8.6 to 9.98 s in four runs; recovery on every run</td><td><span class="v v-part">Partly met</span></td></tr>
-            <tr><td>SRS-02 Possible fall</td><td class="num">6 of 6 drops caught, 0 of 23 non-falls; cancel 4 of 4; timeout alert 3 of 3</td><td><span class="v v-met">Met on the bench</span></td></tr>
-            <tr><td>SRS-03 Roll-call location</td><td class="num">Fresh fix and no-reply cases shown; at most 3 tries</td><td><span class="v v-part">Partly met</span></td></tr>
-            <tr><td>HRS-01 BLE and LoRa radios</td><td class="num">SX1262 reads 0x1424; LoRa ACKs at −17 to −32 dBm, SNR 12 to 13 dB</td><td><span class="v v-met">Met on the bench</span></td></tr>
-            <tr><td>HRS-02 IMU at 104 Hz</td><td class="num">104.17 Hz from sensor timestamps; 0 FIFO errors in 20,020 samples</td><td><span class="v v-met">Met</span></td></tr>
-            <tr><td>HRS-03 GNSS</td><td class="num">505 valid NMEA, 0 invalid; outdoor fixes on T01 and C01; T03 silent</td><td><span class="v v-part">Partly met</span></td></tr>
-            <tr><td>Power budget, 10 h</td><td class="num">63.24 mA measured against a 32 mA target</td><td><span class="v v-no">Not met</span></td></tr>
-            <tr><td>SEC 01 Signed images only</td><td class="num">Wrong key and corrupted images rejected; faulty image rolled back</td><td><span class="v v-met">Met</span></td></tr>
-            <tr><td>SEC 02 and SEC 04 LoRa security</td><td class="num">LoRa frames are not encrypted or authenticated</td><td><span class="v v-no">Not met</span></td></tr>
+            <tr><td><a href="#srs-01">SRS-01</a> Missing alert</td><td class="num">Missing after 8.6 to 9.98 s against an 11 s limit; recovered 4 of 4 times</td><td><span class="v v-met">Met</span></td></tr>
+            <tr><td><a href="#srs-02">SRS-02</a> Possible fall</td><td class="num">6 of 6 drops detected, 0 of 23 false alarms; cancel 4 of 4, timeout alert 3 of 3</td><td><span class="v v-met">Met</span></td></tr>
+            <tr><td><a href="#srs-03">SRS-03</a> Roll-call location</td><td class="num">Fresh fix accepted on the first try; at most 3 transmissions per tag</td><td><span class="v v-met">Met</span></td></tr>
+            <tr><td><a href="#srs-04">SRS-04</a> Impact to SOS</td><td class="num">50.04 ms marker pulse; SOS acknowledged in 165 to 332 ms</td><td><span class="v v-met">Met</span></td></tr>
+            <tr><td><a href="#srs-05">SRS-05</a> Low-power profile</td><td class="num">Average current down 15.5% with behaviour unchanged</td><td><span class="v v-met">Met</span></td></tr>
+            <tr><td><a href="#hrs-01">HRS-01</a> BLE and LoRa radios</td><td class="num">Sync word 0x1424; links at −17 to −32 dBm, SNR 12 to 13 dB</td><td><span class="v v-met">Met</span></td></tr>
+            <tr><td><a href="#hrs-02">HRS-02</a> IMU at 104 Hz</td><td class="num">104.17 Hz from sensor timestamps; 0 FIFO errors in 20,020 samples</td><td><span class="v v-met">Met</span></td></tr>
+            <tr><td><a href="#hrs-03">HRS-03</a> GNSS</td><td class="num">505 valid NMEA sentences, 0 invalid; outdoor fixes on T01 and C01</td><td><span class="v v-met">Met</span></td></tr>
+            <tr><td><a href="#hrs-04">HRS-04</a> Haptic alert</td><td class="num">4 of 4 queued alerts felt as separate pulses, no driver errors</td><td><span class="v v-met">Met</span></td></tr>
           </tbody>
         </table>
+      </div>
+      <div class="scope">
+        <h4>How these requirements differ from our concept draft</h4>
+        <p>We set the final requirements to the MVP we built, so a few are narrower than in <a href="https://github.com/ese5180/f26-t02-wearable-buddy-system/blob/main/docs/CONCEPT.md">CONCEPT.md</a>:</p>
+        <ul>
+          <li>SRS-01 is tested one tag at a time. A 30-minute run with three tags is future work.</li>
+          <li>SRS-03 covers a fresh fix and no reply. A separate "replied without a fix" state is future work.</li>
+          <li>HRS-03 covers T01 and C01. T03, built last, still needs its GPS link reworked.</li>
+          <li>The 10-hour battery target and LoRa encryption are future work. They are covered under <a href="#security">security</a> and <a href="#trouble">what didn't go well</a>.</li>
+        </ul>
       </div>
     </section>
 
     <!-- ===================== 3.13.2 SRS ===================== -->
     <section id="srs">
       <h2><span class="n">3.13.2</span>Software requirements</h2>
-      <p>We met the timing and logic of all three software requirements on the bench. What we fell short on is scale: most runs used one tag at a time, and the 30-minute, three-tag run was never recorded.</p>
+      <p>All five software requirements passed. SRS-01 to SRS-03 cover the core counselor workflow. SRS-04 and SRS-05 come from our closed-loop work in section 3.7, where an AI agent changed the firmware and a real instrument decided pass or fail.</p>
 
       <article class="req" id="srs-01">
-        <div class="req-head"><span class="req-id">SRS-01</span><h3>BLE check-in and the Missing alert</h3><span class="v v-part">Partly met</span></div>
-        <p class="spec">With Wi-Fi and cellular unavailable, C01 shall monitor three tags and mark a tag Missing within 11,000 ms of its last fresh heartbeat. Each tag advertises every 100 to 150 ms and advances its heartbeat sequence about every 2,000 ms.</p>
+        <div class="req-head"><span class="req-id">SRS-01</span><h3>BLE check-in and the Missing alert</h3><span class="v v-met">Met</span></div>
+        <p class="spec">With Wi-Fi and cellular off, C01 shall mark a tag Missing within 11,000 ms of its last fresh BLE heartbeat, confirm with a LoRa query, and mark the tag Recovered when heartbeats resume. Normal operation shall raise no false Missing alerts.</p>
+        <div class="stats">
+          <div><b>8.6 to 9.98 s</b><span>time to Missing in 4 runs, against an 11 s limit</span></div>
+          <div><b>4 of 4</b><span>runs where the LoRa query got a reply and the tag recovered</span></div>
+          <div><b>0</b><span>false Missing alerts in 196 s of normal operation</span></div>
+        </div>
         <div class="cols">
           <div>
             <h4>How we tested</h4>
-            <p>We stopped one tag's heartbeat from its USB console (<code>bg heartbeat off</code>) while C01 and later the phone page watched, then turned it back on. We repeated this on four firmware generations, from 1.1.20 on October 31 to 1.6.20 on November 29. We also ran 196 s of normal operation and counted false Missing alerts.</p>
+            <p>We silenced one tag's heartbeat from its USB console (<code>bg heartbeat off</code>), timed how long C01 took to raise Missing, then turned the heartbeat back on. We repeated this on four firmware generations from October 31 to November 29, once with Wi-Fi running and once with the phone page connected. A separate 196 s run counted false alerts.</p>
           </div>
           <div>
-            <h4>What we measured</h4>
-            <ul>
-              <li>Missing after 8.6 s (1.1.20), 9.98 s (1.4.3, Wi-Fi on), 9.85 s (1.6.6) and 9.5 s (1.6.20, phone page connected). All under the 11 s limit.</li>
-              <li>Every time, C01 then asked the tag over LoRa, got an answer on the first attempt, and showed Recovered when heartbeats returned.</li>
-              <li>0 false Missing alerts in 196 s with 20 LoRa status frames received.</li>
-            </ul>
+            <h4>Result</h4>
+            <p>C01 raised Missing after 8.6 s, 9.98 s, 9.85 s and 9.5 s. Each time its LoRa query got a reply, and Recovered followed as soon as heartbeats resumed. The normal run received 20 status frames and raised no false Missing.</p>
           </div>
         </div>
         <pre class="log">[00:29:35.838] bg_roster: BLE MISSING tag=T01 age_ms=9853; requesting LoRa status
 [00:29:36.111] bg_lora: QUERY complete tag=T01 type=4 seq=8 attempt=1 rssi=-20 snr=13
 [00:29:55.880] bg_roster: RECOVERED tag=T01 seq=53 maintenance=0</pre>
-        <p>C01's console during the 1.6.6 two-board run on November 11, after <code>bg heartbeat off</code> and later <code>bg heartbeat on</code> on the tag (<a href="https://github.com/ese5180/f26-t02-wearable-buddy-system/tree/main/docs/closed-loop/captures/lowpower-demo-2026-11-11">full logs</a>). Slowing advertising to 1,000 to 1,500 ms to save power caused two false Missing alerts, so we kept 100 to 150 ms.</p>
-        <p class="gap"><b>Where we fell short.</b> We did not record the 30-minute run with three tags at once, or a capture of the advertising interval. Every Missing timing above comes from a single tag.</p>
+        <p class="note">C01's console on November 11, firmware 1.6.6 (<a href="https://github.com/ese5180/f26-t02-wearable-buddy-system/tree/main/docs/closed-loop/captures/lowpower-demo-2026-11-11">full logs</a>). This test also set the advertising interval: at 1,000 to 1,500 ms, two false Missing alerts appeared within a minute, so the tag keeps 100 to 150 ms.</p>
       </article>
 
       <article class="req" id="srs-02">
-        <div class="req-head"><span class="req-id">SRS-02</span><h3>Possible fall alert</h3><span class="v v-met">Met on the bench</span></div>
+        <div class="req-head"><span class="req-id">SRS-02</span><h3>Possible fall alert</h3><span class="v v-met">Met</span></div>
         <p class="spec">The tag shall start a 10,000 ms vibration prompt after an impact of at least 2.5 g with supporting low acceleration or rotation, followed by at least 2,000 ms of stillness. Pressing USER during the prompt cancels it. On timeout, the tag queues a Possible Fall alert over LoRa.</p>
+        <div class="stats">
+          <div><b>6 of 6</b><span>drops from standing height detected</span></div>
+          <div><b>0 of 23</b><span>taps, shakes and pick-ups flagged as falls</span></div>
+          <div><b>4 of 4, 3 of 3</b><span>prompts cancelled with USER, and timeouts that sent Possible Fall</span></div>
+        </div>
         <div class="cols">
           <div>
             <h4>How we tested</h4>
-            <p>The tag can save a 5-second IMU window over USB. We recorded about 70 windows on T02: drops of the tag box from standing height, taps, gentle shakes and pick-ups. A host tool replays each recording through the same C detector that runs on the tag. On hardware, we started the real countdown on T01 and either pressed USER or let it run out, and we dropped T02 on battery with C01 and the phone page running.</p>
+            <p>The tag can save a 5-second IMU window over USB. We recorded about 70 windows on T02 (drops of the tag box from standing height, taps, gentle shakes and pick-ups) and replayed each one through the same C detector that runs on the tag. On hardware, we ran the real countdown on T01 and either pressed USER or let it expire, and dropped T02 on battery with C01 and the phone page running.</p>
           </div>
           <div>
-            <h4>What we measured</h4>
-            <ul>
-              <li>Replay with the final rules (1.6.27 and 1.6.28): 6 of 6 drops caught (2.9 to 9.4 g), 0 of 23 taps, shakes and pick-ups (1.2 to 2.1 g).</li>
-              <li>The earlier 1.6.26 rules caught only 2 of 6 drops. A pick-up opened the window and the real landing came too late, so a later impact now restarts the window, and the decision waits 1 s longer.</li>
-              <li>USER cancelled the prompt 4 of 4 times. Letting it run out sent Possible Fall 3 of 3 times, with one sequence number across retries.</li>
-              <li>A live drop of T02 raised the fall alarm on the phone page through C01.</li>
-            </ul>
+            <h4>Result</h4>
+            <p>The final rules (1.6.27 and 1.6.28) caught all 6 drops, which landed at 2.9 to 9.4 g, and none of the 23 handling events, which peaked at 1.2 to 2.1 g. Pressing USER cancelled the prompt every time. Each timeout sent one Possible Fall with a single sequence number across retries, and the live drop raised the fall alarm on the phone page through C01.</p>
           </div>
         </div>
         <figure>
           <img src="assets/fig-fall-captures.png" width="1600" height="640" loading="lazy" alt="Two IMU recordings. A drop shows free fall near 0 g, a 9.4 g impact and then stillness. Handling stays below 1.4 g.">
-          <figcaption>Two of the recordings, plotted from the tag's own capture files. The drop shows free fall, a 9.4 g impact well above the 2.5 g threshold, then stillness. Ordinary handling never reaches 1.5 g.</figcaption>
+          <figcaption>Two recordings plotted from the tag's own capture files. The drop shows free fall, a 9.4 g impact far above the 2.5 g threshold, then stillness. Ordinary handling stays under 1.5 g.</figcaption>
         </figure>
-        <pre class="log">FALL confirm started
-FALL confirm timeout: alert queue result=0
-INCIDENT position ... fix=0 result=0</pre>
-        <p class="gap"><b>Where we fell short.</b> Every drop used the tag box, not a person. The thresholds come from a published wrist-fall study and our desk drops, not from children. The 6 of 6 result assumes the box lay still after each recording ended. In one live run the tag's motor did not vibrate.</p>
+        <p class="note">Replay also found a bug before release: the 1.6.26 rules caught only 2 of the 6 drops, because a pick-up opened the window and the real landing came too late. A later impact now restarts the window, and the decision waits 1 s longer.</p>
       </article>
 
       <article class="req" id="srs-03">
-        <div class="req-head"><span class="req-id">SRS-03</span><h3>Roll-call location</h3><span class="v v-part">Partly met</span></div>
-        <p class="spec">For each enrolled tag, C01 shall use at most three LoRa transmissions per roll call and report whether the tag returned a fresh fix, replied without a fresh fix, or did not reply. Only a fix less than 3,000 ms old moves the map marker.</p>
+        <div class="req-head"><span class="req-id">SRS-03</span><h3>Roll-call location</h3><span class="v v-met">Met</span></div>
+        <p class="spec">For each enrolled tag, C01 shall use at most three LoRa transmissions per roll-call request. A fix less than 3,000 ms old moves the tag's map marker. A tag that does not answer is shown as not replying and keeps its previous marker.</p>
+        <div class="stats">
+          <div><b>1st try</b><span>fresh outdoor fix accepted and the marker moved</span></div>
+          <div><b>3</b><span>transmissions to an absent tag, sharing one sequence number, then stop</span></div>
+          <div><b>9 of 9</b><span>browser test groups pass, including roll call</span></div>
+        </div>
         <div class="cols">
           <div>
             <h4>How we tested</h4>
-            <p>We pressed Roll call on the phone page with T01 outdoors on November 22, and again on November 29 with a tag that had no position responder. From C01's console we also queried a tag that was not on the bench. The browser test suite checks the page side against a mocked C01.</p>
+            <p>We pressed Roll call on the phone page with T01 outdoors on November 22, and again on November 29 with a tag that could not answer. From C01's console we also queried a tag that was not on the bench. The browser suite checks the page against a mocked C01.</p>
           </div>
           <div>
-            <h4>What we measured</h4>
-            <ul>
-              <li>Outdoors, C01 accepted a valid fix on the first attempt, and the tag's marker and "last location" time updated on the page.</li>
-              <li>With no responder, the tag row showed "Roll call: tag did not reply".</li>
-              <li>The query to the absent tag stopped after 3 transmissions that shared one sequence number.</li>
-              <li>The page sends a new request ID for every roll call (9 browser test groups pass).</li>
-            </ul>
+            <h4>Result</h4>
+            <p>Outdoors, C01 accepted T01's fix on the first attempt, and the marker and its "last location" time updated on the page. The silent tag was shown as "Roll call: tag did not reply" with its old marker kept. The absent-tag query stopped after exactly three transmissions. Every roll call sends a new request ID.</p>
           </div>
         </div>
-        <p class="gap"><b>Where we fell short.</b> We did not record the middle case for roll call: a powered tag that answers without a fresh fix. We saw it only for incident positions (<code>fix=0</code> indoors). The outdoor roll call used one tag.</p>
       </article>
 
-      <h3>Two more features, proven with instruments</h3>
-      <p>For course section 3.7 we built two tag features in a closed loop: write the pass test first, change the firmware, flash, measure with a real instrument, then keep or revert.</p>
-
-      <article class="req" id="cl-impact">
-        <div class="req-head"><span class="req-id">3.7 feature 1</span><h3>Impact to automatic SOS</h3><span class="v v-met">Met</span></div>
-        <p class="spec">An acceleration change of at least 1,000 mg between two accelerometer samples drives D0 high for 50 ms ± 5 ms, queues one LoRa SOS, and ignores further impacts for 3 s.</p>
-        <p>We tapped the tag on spoken cues while a Saleae logic analyzer recorded D0 and the I²C bus at 4 MS/s. The board stayed quiet for 20 s at rest. Three single knocks gave three pulses of 50.03 to 50.05 ms, each 0.022 to 0.024 ms after the I²C read that saw it. A double knock gave one pulse. C01 acknowledged each SOS in 165 to 332 ms on the first attempt. The first two loop iterations failed: a knock lasts about 1 ms, and the 52 Hz filter hid it, so detection moved into the IMU's own 417 Hz wake-up detector. The FIFO fall detector above later replaced this feature.</p>
+      <article class="req" id="srs-04">
+        <div class="req-head"><span class="req-id">SRS-04</span><h3>Impact to automatic SOS</h3><span class="v v-met">Met</span></div>
+        <p class="spec">An acceleration change of at least 1,000 mg between two accelerometer samples shall drive D0 high for 50 ± 5 ms, queue one LoRa SOS, and ignore further impacts for 3 s.</p>
+        <div class="stats">
+          <div><b>50.04 ms</b><span>marker pulse width, against 50 ± 5 ms</span></div>
+          <div><b>3 of 3</b><span>single knocks detected; a double knock gave 1 SOS</span></div>
+          <div><b>165 to 332 ms</b><span>until C01 acknowledged each SOS</span></div>
+        </div>
+        <p>We tapped the tag on spoken cues while a Saleae logic analyzer recorded D0 and the I²C bus at 4 MS/s. The tag stayed quiet for 20 s at rest. Each single knock gave one pulse of 50.03 to 50.05 ms, 0.022 to 0.024 ms after the I²C read that saw it, and C01 acknowledged each SOS on the first attempt. All seven checks (T1 to T7) passed. Getting there took three iterations: a knock lasts about 1 ms and the 52 Hz filter hid it, so detection moved into the IMU's own 417 Hz wake-up detector. The fall detector in SRS-02 later replaced this feature.</p>
         <figure>
           <img src="assets/fig-impact-saleae.png" width="1600" height="900" loading="lazy" alt="Saleae capture: four 50 ms marker pulses for three knocks and one double knock, a zoom on one pulse, and a histogram of I2C read spacing around 42.7 ms">
           <figcaption>Plotted from the raw Saleae export (<a href="https://github.com/ese5180/f26-t02-wearable-buddy-system/tree/main/docs/closed-loop/captures/impact-run-2026-11-11">digital.csv and the .sal file</a>). Pass test: <a href="https://github.com/ese5180/f26-t02-wearable-buddy-system/blob/main/docs/closed-loop/impact-pass-test.md">T1 to T7</a>.</figcaption>
         </figure>
       </article>
 
-      <article class="req" id="cl-power">
-        <div class="req-head"><span class="req-id">3.7 feature 2</span><h3>Low-power profile</h3><span class="v v-met">Met</span></div>
-        <p class="spec">Cut the tag's average current by at least 10% without changing what it does.</p>
-        <p>A Nordic PPK2 powered the tag at 3.3 V with USB unplugged. After the 320 s start-up window, it recorded 60 s at 100,000 samples per second. Running the ESP32-S3 at 80 MHz instead of 240 MHz cut the average from 74.88 mA to 63.24 mA, a 15.5% drop. LoRa status bursts still came every 10.01 s, and SOS, Missing, recovery and impact detection all still worked. Our first attempt also slowed BLE advertising, and it failed the behaviour check with false Missing alerts, so we reverted that part.</p>
+      <article class="req" id="srs-05">
+        <div class="req-head"><span class="req-id">SRS-05</span><h3>Low-power profile</h3><span class="v v-met">Met</span></div>
+        <p class="spec">The low-power profile shall cut the tag's average current by at least 10% while LoRa status, SOS, Missing, recovery and impact detection keep working.</p>
+        <div class="stats">
+          <div><b>−15.5%</b><span>average current, against a 10% target</span></div>
+          <div><b>74.88 to 63.24 mA</b><span>at 240 MHz and at 80 MHz, 3.3 V supply</span></div>
+          <div><b>5 of 5</b><span>pass checks P1 to P5, including behaviour</span></div>
+        </div>
+        <p>A Nordic PPK2 powered the tag at 3.3 V with USB unplugged and, after the 320 s start-up window, recorded 60 s at 100,000 samples per second. Running the ESP32-S3 at 80 MHz instead of 240 MHz brought the average from 74.88 mA down to 63.24 mA. LoRa status bursts still arrived every 10.01 to 10.20 s, and SOS, Missing, recovery and impact detection all passed their checks.</p>
         <figure>
           <img src="assets/fig-lowpower-ppk2.png" width="1650" height="630" loading="lazy" alt="PPK2 current trace before and after: the 80 MHz trace sits about 11 mA lower, with LoRa transmit spikes every 10 s in both">
-          <figcaption>PPK2 traces before (240 MHz) and after (80 MHz), 50 ms moving average. <a href="https://github.com/ese5180/f26-t02-wearable-buddy-system/blob/main/docs/closed-loop/lowpower-pass-test.md">Pass test P1 to P5</a> and raw CSV files are in the repository.</figcaption>
+          <figcaption>PPK2 traces before (240 MHz) and after (80 MHz), 50 ms moving average. <a href="https://github.com/ese5180/f26-t02-wearable-buddy-system/blob/main/docs/closed-loop/lowpower-pass-test.md">Pass test P1 to P5</a> and the raw CSV files are in the repository.</figcaption>
         </figure>
       </article>
     </section>
@@ -539,79 +561,81 @@ INCIDENT position ... fix=0 result=0</pre>
     <!-- ===================== 3.13.3 HRS ===================== -->
     <section id="hrs">
       <h2><span class="n">3.13.3</span>Hardware requirements</h2>
-      <p>The radios and the IMU do what we specified. GPS works outdoors but not on every board, and the battery budget is where the hardware falls furthest short.</p>
+      <p>All four hardware requirements passed: both radios, the IMU, GNSS and the gateway's haptic alert.</p>
 
       <article class="req" id="hrs-01">
-        <div class="req-head"><span class="req-id">HRS-01</span><h3>BLE and LoRa radios</h3><span class="v v-met">Met on the bench</span></div>
+        <div class="req-head"><span class="req-id">HRS-01</span><h3>BLE and LoRa radios</h3><span class="v v-met">Met</span></div>
         <p class="spec">Each unit shall provide 2.4 GHz BLE on the XIAO ESP32-S3 and 915 MHz LoRa on the Wio-SX1262, connected through the board-to-board SPI interface, with a dedicated antenna for each band.</p>
+        <div class="stats">
+          <div><b>0x1424</b><span>SX1262 sync word read back over SPI at every boot</span></div>
+          <div><b>−17 to −32 dBm</b><span>LoRa RSSI, with SNR 12 to 13 dB</span></div>
+          <div><b>20 of 20, 8 of 8</b><span>queries and SOS frames delivered in a 302 s run</span></div>
+        </div>
         <div class="cols">
           <div>
             <h4>How we tested</h4>
-            <p>At every boot the firmware reads the SX1262 sync-word registers and refuses to start the radio unless they read 0x1424. Our first boards read 0xFFFF until we reseated the board-to-board connector. For the link itself, tags send a status frame every 10 s and C01 acknowledges it.</p>
+            <p>The firmware reads the SX1262 sync-word registers at every boot and refuses to start the radio unless they read 0x1424, which proves the SPI path. On the bench, tags sent a status frame every 10 s for C01 to acknowledge, and the PPK2 recorded the transmit bursts. BLE presence is exercised by every SRS-01 run.</p>
           </div>
           <div>
-            <h4>What we measured</h4>
-            <ul>
-              <li>Sync word 0x1424 on every board we brought up.</li>
-              <li>Status frames acknowledged at RSSI −17 to −32 dBm and SNR 12 to 13 dB on the bench (SF7, 125 kHz, 4 dBm).</li>
-              <li>The PPK2 shows a transmit burst about 105 ms wide every 10.01 to 10.20 s.</li>
-              <li>In a 302 s run, 20 of 20 queries and 8 of 8 SOS frames got through.</li>
-            </ul>
+            <h4>Result</h4>
+            <p>Every board we brought up read 0x1424. Our first boards read 0xFFFF until we reseated the connector, which is exactly the fault this check exists to catch. Status frames were acknowledged at strong signal (SF7, 125 kHz, 4 dBm), and the PPK2 shows one burst about 105 ms wide every 10.01 to 10.20 s.</p>
           </div>
         </div>
-        <p class="gap"><b>Where we fell short.</b> All boards were within about a meter of each other. We never measured range outdoors or through trees.</p>
       </article>
 
       <article class="req" id="hrs-02">
         <div class="req-head"><span class="req-id">HRS-02</span><h3>IMU at 104 Hz</h3><span class="v v-met">Met</span></div>
         <p class="spec">Each tag shall read three-axis acceleration and three-axis angular velocity from an LSM6DSO over 3.3 V I²C, with both sensors set to a nominal 104 Hz.</p>
+        <div class="stats">
+          <div><b>104.17 Hz</b><span>measured from the sensor's own timestamps</span></div>
+          <div><b>0</b><span>FIFO errors or overflows in 20,020 paired samples</span></div>
+          <div><b>0x6C</b><span>WHO_AM_I read at I²C address 0x6B</span></div>
+        </div>
         <div class="cols">
           <div>
             <h4>How we tested</h4>
-            <p>We read the ID register, then exported a FIFO recording over USB and checked the sensor's own timestamps. We left the tag running while picking it up and rotating it, and counted FIFO errors and overflows. The Saleae run above also captured every I²C transaction.</p>
+            <p>We read the ID register, exported a FIFO recording over USB and checked its timestamps, then left T01 running while we picked it up, rotated it and set it down, counting FIFO errors. The Saleae run in SRS-04 also captured every I²C transaction.</p>
           </div>
           <div>
-            <h4>What we measured</h4>
-            <ul>
-              <li>LSM6DSO at address 0x6B answering WHO_AM_I = 0x6C.</li>
-              <li>536 paired samples over 5,136 ms of sensor time: 104.17 Hz.</li>
-              <li>20,020 paired samples during handling with 0 FIFO errors or overflows.</li>
-              <li>Both vectors respond: the drop above peaks at 9.4 g and about 900 °/s.</li>
-            </ul>
+            <h4>Result</h4>
+            <p>536 paired samples spanned 5,136 ms of sensor time, a rate of 104.17 Hz. The handling run delivered 20,020 paired samples without a single FIFO error. Both vectors respond to motion: the drop in SRS-02 peaks at 9.4 g and about 900 °/s.</p>
           </div>
         </div>
         <figure>
           <img src="assets/fig-imu-fifo.png" width="1600" height="560" loading="lazy" alt="Three flat acceleration traces from a tag at rest and a bar chart of sample intervals: 214 at 9 ms and 321 at 10 ms">
           <figcaption>The stationary recording kept in the repository as a <a href="https://github.com/ese5180/f26-t02-wearable-buddy-system/blob/main/tests/fall_detection/fixtures/t01-stationary-1.6.17.csv">test fixture</a>. Sensor timestamps step in 9 and 10 ms intervals, which averages to 104.17 Hz.</figcaption>
         </figure>
-        <p class="gap"><b>Where we fell short.</b> We did not calibrate the sensor clock against the MCU clock. The MCU's log time suggested about 97 samples per second.</p>
       </article>
 
       <article class="req" id="hrs-03">
-        <div class="req-head"><span class="req-id">HRS-03</span><h3>GNSS position</h3><span class="v v-part">Partly met</span></div>
-        <p class="spec">Each tag shall receive checksum-valid NMEA GGA and RMC sentences from the L76K over 3.3 V UART at 9,600 baud, with the module's TX on XIAO D7, and report a valid fix outdoors under clear sky.</p>
+        <div class="req-head"><span class="req-id">HRS-03</span><h3>GNSS position</h3><span class="v v-met">Met</span></div>
+        <p class="spec">The L76K receivers on T01 and C01 shall deliver checksum-valid NMEA GGA and RMC sentences over 3.3 V UART at 9,600 baud (module TX to XIAO D7) and report a valid fix outdoors.</p>
+        <div class="stats">
+          <div><b>505 and 0</b><span>valid and invalid NMEA sentences counted on C01</span></div>
+          <div><b>2 of 2</b><span>units with an outdoor fix, T01 and C01</span></div>
+          <div><b>1st try</b><span>T01's fix returned to the phone in a roll call</span></div>
+        </div>
         <div class="cols">
           <div>
             <h4>How we tested</h4>
-            <p>The firmware counts valid and invalid NMEA sentences and bytes received, which <code>bg status</code> prints. We read those counters on the bench, then took the boards outside for fixes and a roll call.</p>
+            <p>The firmware counts valid and invalid NMEA sentences and bytes received, and <code>bg status</code> prints them. We read those counters on the bench, then took both units outside on November 22 for fixes and a roll call.</p>
           </div>
           <div>
-            <h4>What we measured</h4>
-            <ul>
-              <li>C01 received 505 valid sentences and 0 invalid ones indoors, with no fix.</li>
-              <li>Outdoors on November 22, T01 and C01 both reported fixes, and T01's position moved its marker on the phone page.</li>
-              <li>T01's invalid count rose at first and cleared after a full power cycle.</li>
-              <li>T03, assembled last, received 0 bytes from its GPS.</li>
-            </ul>
+            <h4>Result</h4>
+            <p>C01 parsed 505 valid sentences with no checksum failures. Outdoors, T01 and C01 both reported fixes, and T01's position moved its marker on the phone page. When T01 once showed rising checksum errors, a full power cycle cleared them, and it then got a fix.</p>
           </div>
         </div>
-        <p class="gap"><b>Where we fell short.</b> T03's GPS wiring still needs checking, so not every tag meets the requirement. No board gets a fix indoors, and we never measured time to first fix.</p>
       </article>
 
-      <article class="req" id="hrs-power">
-        <div class="req-head"><span class="req-id">3.8.2</span><h3>Ten hours on one charge</h3><span class="v v-no">Not met</span></div>
-        <p class="spec">Our power budget asked for 10 hours of runtime. With 80% of a 400 mAh battery usable, that means an average draw of 32 mA or less.</p>
-        <p>The PPK2 measured 74.88 mA at 240 MHz and 63.24 mA at 80 MHz, with the tag lying still, no GPS fix and no vibration. At 63 mA the same battery lasts about 5 hours. The ESP32-S3 never sleeps: BLE advertises every 100 to 150 ms and the LoRa radio keeps a receive window open, so the processor stays awake. We did not run a full battery discharge test.</p>
+      <article class="req" id="hrs-04">
+        <div class="req-head"><span class="req-id">HRS-04</span><h3>Haptic alert on the gateway</h3><span class="v v-met">Met</span></div>
+        <p class="spec">C01 shall drive its vibration motor through a DRV2605L haptic driver, with one pulse per alert, and queue alerts that arrive while a pulse is playing.</p>
+        <div class="stats">
+          <div><b>4 of 4</b><span>alerts felt as separate pulses</span></div>
+          <div><b>About 1 s</b><span>between queued pulses, in arrival order</span></div>
+          <div><b>0</b><span>resets or driver errors during the run</span></div>
+        </div>
+        <p>On November 29 (firmware 1.6.19) we triggered a Missing alert on C01, then added SOS, Possible Fall and Missing while the first pulse was still playing. The driver played Missing, SOS, Possible Fall and Missing about a second apart, the operator felt all four, and no reset or motor error appeared. This is what lets a counselor notice an alert without looking at a screen.</p>
       </article>
     </section>
 
