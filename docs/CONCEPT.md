@@ -137,35 +137,43 @@ Firmware signature checks have been tested. The GPS data path and radio security
 
 #### Hardware Requirements Specification
 
-**Overview.** Both roles use the same ESP32S3/LoRa kit. The tag adds motion, location and vibration hardware.
+**Overview.** These requirements cover the radio on both units and the two sensors on the camper tag.
 
 **Definitions.** B2B means board-to-board. IMU means inertial measurement unit. GNSS is satellite positioning, including GPS.
 
 **Functionality**
 
-- **HRS 01.** Each unit shall use the XIAO ESP32S3 and Wio-SX1262 B2B kit with 2.4 GHz and 915 MHz antennas. Check assembly and read back the LoRa sync word over SPI.
-- **HRS 02.** Each tag shall read a 6-axis IMU over 3.3 V I²C. We tested the SparkFun LSM6DSO. Verify the device ID and check the readings while moving the tag.
-- **HRS 03.** Each tag shall read position fixes from a Seeed L76K GNSS module over UART. Verify a valid fix outdoors while LoRa remains operational.
-- **HRS 04.** The screen-free wrist tag shall have a physical SOS button and a driver-controlled vibration motor. Check fit, send SOS and run the motor without resetting the tag.
-- **HRS 05.** The counselor unit shall display the affected tag ID and alert type. Trigger a missing-tag alert and an SOS to check the display.
+- **HRS-01 | Radio.** Each unit shall provide 2.4 GHz BLE on the XIAO ESP32S3 and 915 MHz LoRa on the Wio-SX1262, connected through the B2B SPI interface, with a dedicated antenna for each band.
+
+  **Verification.** After a cold power cycle, read back `0x1424` from each SX1262 and complete a LoRa query and reply between C01 and each tag on the bench.
+- **HRS-02 | IMU.** Each tag shall acquire three-axis acceleration and three-axis angular velocity from an LSM6DSO over 3.3 V I²C, with both sensors configured for a nominal 104 Hz sample rate.
+
+  **Verification.** Read `WHO_AM_I = 0x6C` and inspect a timestamped FIFO capture while rotating the tag. Verify that paired samples arrive at the configured rate and both vectors respond to movement.
+- **HRS-03 | GNSS.** Each tag shall receive checksum-valid NMEA GGA and RMC sentences from the L76K over 3.3 V UART at 9,600 baud, with the module's TX connected to XIAO D7 (UART0 RX).
+
+  **Verification.** Decode consecutive checksum-valid GGA and RMC sentences. In an outdoor test with clear sky, verify that the tag reports a valid latitude/longitude fix.
 
 #### Software Requirements Specification
 
-**Overview.** Zephyr runs the tag and counselor firmware. The counselor tracks presence and handles local incident alerts. The Wi-Fi worker handles cloud reporting and updates at base.
+**Overview.** These requirements cover BLE check-ins, possible-fall alerts and roll-call location reporting in the field.
 
-**Users.** Camp counselors use alerts and location requests. Fleet administrators manage devices and firmware.
+**Users.** Campers can cancel a possible-fall prompt. Counselors monitor tags and request their locations.
 
 **Definitions.** A heartbeat is a BLE presence message. A GPS fix is a position with a recorded time. A possible-fall alert is a prompt for staff to check on a camper.
 
 **Functionality**
 
-- **SRS 01.** With Wi-Fi and cellular service unavailable, the counselor shall monitor three tags and flag a previously seen tag within 11 seconds of its last fresh BLE message in the bench profile. Run a 30-minute group test, stop one tag and record time to alert and false alerts.
-- **SRS 02.** The counselor shall query a missing tag over LoRa, stop after at most three attempts, and show reply or no reply. A fresh BLE message shall clear the missing state. Test reachable and unreachable tags.
-- **SRS 03.** The tag shall send a possible-fall alert when the IMU classifier flags an event. Compare test-dummy falls with walking, running, jumping and removing the tag. Record misses and false alarms.
-- **SRS 04.** The counselor shall be able to request a GPS fix and its age during an incident. A missing or stale fix shall be identified, and an SOS shall go out without waiting for a fix. Test with and without satellite reception.
-- **SRS 05.** At base, devices shall report diagnostics and running firmware version to Memfault and stage signed updates for a trial boot. Verify a successful update and a rollback after watchdog reset before confirmation.
+- **SRS-01 | BLE check-in.** With Wi-Fi and cellular unavailable, C01 shall monitor three tags and mark a tag Missing within 11,000 ms of its last fresh heartbeat. In normal field mode, each tag uses a configured BLE advertising interval of 100–150 ms and advances its heartbeat sequence nominally every 2,000 ms.
 
-The bench demo has been verified with one tag and one counselor unit. The three-tag pilot test is still open. The commercial sizing baseline is eight tags per counselor unit, with six and ten as sensitivity cases. That capacity still needs testing. The fall classifier and GPS incident reporting still need testing. [Bench results](VALIDATION.md)
+  **Verification.** Capture the advertising cadence and run a 30-minute three-tag test. Stop one tag's BLE advertising and verify that only that tag goes Missing within the limit and returns online when advertising resumes.
+- **SRS-02 | Possible fall.** In the normal profile, the tag shall start a 10,000 ms vibration prompt for an impact of at least 2.5 g with supporting low acceleration or rotation and at least 2,000 ms of continuous stillness at the end of the 4,000 ms window after the last qualifying impact. Pressing USER during the prompt cancels the alert. On timeout, the tag queues a Possible Fall alert over LoRa.
+
+  **Verification.** Replay a recorded drop that meets the criteria and a recorded routine-motion control. On assembled hardware, verify that a qualifying drop starts the prompt, that pressing USER suppresses the alert, and that letting the prompt expire produces one alert at C01.
+- **SRS-03 | Roll-call location.** For each enrolled tag, C01 shall use at most three LoRa transmissions per roll-call request and report to the counselor view whether the tag returned a fresh fix, replied without a fresh fix, or did not reply. A fix less than 3,000 ms old at the tag updates the map marker. The other two outcomes keep the previous marker.
+
+  **Verification.** Run one roll call with a valid outdoor fix, one with a powered tag reporting no fix, and one with an enrolled tag switched off. Check the displayed result, marker behavior and attempt count in each case.
+
+Record the firmware version, test setup and result for each requirement. The commercial sizing baseline is eight tags per counselor unit, with six and ten as sensitivity cases. Those configurations require separate capacity tests. [Bench results](VALIDATION.md)
 
 ### 3.8.2 Power Budget
 
