@@ -39,7 +39,7 @@ BuddyGuard helps camp counselors notice when a camper falls behind, presses for 
 | Item | Version |
 | --- | --- |
 | C01, T01, T02 firmware | `1.6.27` (T01 updated from `1.6.23` by Memfault Wi-Fi OTA on 2026-11-30) |
-| Web client | `web 1.6` (English) |
+| Web client | `web 1.7` (English) |
 | OTA demo build | `1.6.28`: signed images for C01, T01 and T02, not yet released. Its one change: the fall decision waits 1 s longer for a bouncing landing. |
 
 ## Demo flow
