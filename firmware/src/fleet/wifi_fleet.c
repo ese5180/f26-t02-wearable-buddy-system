@@ -1,19 +1,18 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* One worker owns cloud traffic. BLE/LoRa and the watchdog keep running in main.
- * 板子直接走 Wi-Fi；复用 SDK 的 TLS/HTTP，复用 MCUboot 的验签与试运行。
+ * Boards reach the cloud directly over Wi-Fi, reusing the SDK's TLS/HTTP and MCUboot's signature check and trial boot.
  *
  * Wi-Fi is for the base only. `bg_wifi mode` (saved in NVS) decides when it may run:
  *   off  - never; field operation is BLE + LoRa only.
  *   auto - only while the board is docked on a computer/powered USB hub (default).
  *   on   - whenever the camp network is in range (e.g. a wall charger at base).
- * `bg_wifi window <min>`, the Web "基地 OTA 模式" button (Control op 6) or a LoRa
+ * `bg_wifi window <min>`, the Web "Base OTA mode" button (Control op 6) or a LoRa
  * WIFI_WINDOW from C01 (tags) opens a temporary window that overrides the mode.
  * In every mode the worker stays off the network while a BLE central (the Web page
  * or an SMP client) is connected: the HTTPS handshake and BLE encryption share the
  * mbedTLS/PSA heap, and on 1.6.20 the pair failed (BLE AES -141, TLS ECONNABORTED)
  * or hung until the watchdog reset the board. When the network is not found the
  * radio is released and the next attempt waits 5 minutes.
- * Wi-Fi 只在基地用：开关存 NVS；有 BLE 连接时不联网；找不到网络就关射频、5 分钟后再试。
  */
 #include <errno.h>
 #include <stdlib.h>
@@ -137,7 +136,7 @@ static bool update_complete(void *unused)
 {
 	ARG_UNUSED(unused);
 	/* The final partial block MUST be flushed before requesting a test boot.
-	 * 下载完整 != 已安装；重启后仍由 MCUboot 验签，健康逻辑自行确认。 */
+	 * A complete download is not an install: after reboot MCUboot still checks the signature and the health logic confirms. */
 	if (received != expected || flash_img_buffered_write(&image, NULL, 0, true) ||
 	    boot_request_upgrade(BOOT_UPGRADE_TEST)) { return false; }
 	LOG_INF("Wi-Fi OTA download complete; test boot requested");
