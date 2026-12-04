@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* Single runtime radio owner: queue, scheduler and packet dispatch.
- * 唯一运行期无线硬件使用者；重试和去重策略分别交给 exchange/history。 */
+ * Retry and duplicate policies live in exchange.c and history.c. */
 #include <errno.h>
 #include <string.h>
 #include <zephyr/kernel.h>

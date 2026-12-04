@@ -1,6 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* Bounded recent-event cache; suppresses repeated reports, not malicious replay.
- * 有限近期事件缓存；避免重复报告，不提供安全防重放。
  */
 #include <zephyr/sys/byteorder.h>
 #include "radio_history.h"
