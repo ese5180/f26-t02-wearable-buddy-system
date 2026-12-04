@@ -2,7 +2,7 @@
 
 [Fleet Management build and Wi-Fi provisioning](FLEET_MANAGEMENT.md) · [Optional SparkFun LSM6DSO / IMU guide](IMU_LSM6DSO.md)
 
-[中文](../zh/GETTING_STARTED.md) · [Firmware explanation](FIRMWARE.md) · [Validation record](../VALIDATION.md)
+[Firmware explanation](FIRMWARE.md) · [Validation record](../VALIDATION.md)
 
 Target: XIAO ESP32S3 + Wio-SX1262 **B2B kit**, using Zephyr and MCUboot. This guide covers the current BLE/LoRa/signed-update bench prototype. Start with **one tag (T01) + one counselor (C01)**. The software accepts T01–T03, but a complete four-device kit has not been validated. No sensor breakout, GPS, battery or display is required for this demo; USB supplies power.
 
