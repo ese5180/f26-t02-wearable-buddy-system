@@ -1,8 +1,7 @@
 #ifndef BUDDYGUARD_RADIO_LINK_H
 #define BUDDYGUARD_RADIO_LINK_H
 #include <stdint.h>
-/* Init after watchdog. Requests are queued; delivery is reported by the worker.
- * 看门狗启动后初始化；命令先排队，送达结果由无线线程报告。 */
+/* Init after watchdog. Requests are queued; delivery is reported by the worker. */
 int bg_radio_init(void);
 int bg_radio_sos(void);
 int bg_radio_possible_fall(void);

@@ -11,16 +11,14 @@ struct bg_motion_filter {
 	int32_t previous_accel_mg[3];
 };
 void bg_motion_reset(struct bg_motion_filter *filter);
-/* Caller owns filter and feeds samples in time order; no bus access or allocation.
- * 调用者持有 filter、按时间顺序输入样本；本接口不访问总线、不分配内存。 */
+/* Caller owns filter and feeds samples in time order; no bus access or allocation. */
 enum bg_motion bg_motion_update(struct bg_motion_filter *filter, uint32_t now_ms,
 			       const int32_t accel_mg[3], const int32_t gyro_mrad_s[3]);
 const char *bg_motion_name(uint8_t motion);
 
 /* Impact (impulse) detector: fires when any single axis changes by at least
  * threshold_mg between two consecutive samples, then ignores impacts for
- * lockout_ms. Pure logic like the motion filter: no bus access, caller owns state.
- * 冲击检测：任一轴相邻两次采样的变化 >= 阈值即触发，之后锁定 lockout_ms。 */
+ * lockout_ms. Pure logic like the motion filter: no bus access, caller owns state. */
 struct bg_impact_detector {
 	bool initialized, fired;
 	uint32_t last_sample_ms, last_impact_ms;

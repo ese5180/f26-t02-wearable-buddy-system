@@ -6,8 +6,7 @@
 /* Thread liveness: each supervised loop calls bg_live_kick() every iteration. The
  * main loop (which alone feeds the hardware watchdog) stops feeding it when an
  * armed thread has not kicked for CONFIG_BUDDYGUARD_STALL_SECONDS, so a blocked
- * LoRa/IMU thread or system work queue resets the MCU without anyone pressing RESET.
- * 线程存活检测：被监控的循环每轮报到；超时没报到，主循环停止喂狗，由硬件看门狗复位。 */
+ * LoRa/IMU thread or system work queue resets the MCU without anyone pressing RESET. */
 enum bg_live_id { BG_LIVE_LORA, BG_LIVE_IMU, BG_LIVE_SYSWQ, BG_LIVE_COUNT };
 
 void bg_live_start(void);             /* arms the system work queue probe */
