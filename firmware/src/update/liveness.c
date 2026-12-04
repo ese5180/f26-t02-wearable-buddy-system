@@ -1,6 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
-/* Thread liveness supervision on top of the main-loop hardware watchdog.
- * 在主循环硬件看门狗之上监控关键线程是否还在推进。 */
+/* Thread liveness supervision on top of the main-loop hardware watchdog. */
 #include <zephyr/kernel.h>
 #include <zephyr/logging/log.h>
 #include <zephyr/logging/log_ctrl.h>
