@@ -2,7 +2,7 @@
 
 Initial hardware validation used tag 1.1.17 and counselor 1.1.18. The same optional IMU profile is available in 1.5.x. See [bench validation](../VALIDATION.md) for the tested combinations.
 
-[中文](../zh/IMU_LSM6DSO.md) · [Full setup guide](GETTING_STARTED.md) · [Firmware explanation](FIRMWARE.md)
+[Full setup guide](GETTING_STARTED.md) · [Firmware explanation](FIRMWARE.md)
 
 Target: **SparkFun SEN-18020, LSM6DSO Qwiic**, replacing the planned LSM6DS3TR-C. Connect the IMU only to the child tag. The counselor needs updated software to display motion, but no sensor.
 

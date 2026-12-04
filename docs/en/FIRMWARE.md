@@ -2,7 +2,7 @@
 
 [Optional SparkFun LSM6DSO / IMU guide](IMU_LSM6DSO.md)
 
-[中文](../zh/FIRMWARE.md) · [Reproduction guide](GETTING_STARTED.md)
+[Reproduction guide](GETTING_STARTED.md)
 
 This describes the 1.5.x source with optional Fleet Management. BLE presence and LoRa frames still use protocol version 1. Build/flash/update commands belong in the reproduction guide; this document explains ownership, data flow and constraints.
 
@@ -78,7 +78,7 @@ A previously unseen tag is ignored until a valid first frame. C01 emits ONLINE o
 
 The scanner disables controller duplicate filtering (`BT_LE_SCAN_OPT_NONE`) so changed heartbeat payloads from the same address reach the application. The application performs its own sequence filtering.
 
-If the latest tag frame has its maintenance flag set, the roster uses 600 seconds instead. The maintenance window admits BLE SMP connections for 300 seconds after boot on non-Wi-Fi tags (`bg maintenance 0..600` overrides it). From 1.6.23, Wi-Fi builds start with no window, because they update from Memfault over Wi-Fi and never expose SMP; the Web page shows them ONLINE from the first heartbeat instead of 维护中 for five minutes. A Wi-Fi OTA download still raises the flag while it runs. A connected transfer can finish after the admission deadline. The flag and bounded grace reduce expected-update false alarms but do not guarantee an alarm-free update. Normal frames restore the short timeout.
+If the latest tag frame has its maintenance flag set, the roster uses 600 seconds instead. The maintenance window admits BLE SMP connections for 300 seconds after boot on non-Wi-Fi tags (`bg maintenance 0..600` overrides it). From 1.6.23, Wi-Fi builds start with no window, because they update from Memfault over Wi-Fi and never expose SMP; the Web page shows them ONLINE from the first heartbeat instead of Maintenance for five minutes. A Wi-Fi OTA download still raises the flag while it runs. A connected transfer can finish after the admission deadline. The flag and bounded grace reduce expected-update false alarms but do not guarantee an alarm-free update. Normal frames restore the short timeout.
 
 ## On-air formats
 
@@ -111,7 +111,7 @@ The legacy advertising payload totals 31 bytes: flags, SMP service UUID and manu
 | 9 | 1 | Clasp, 0 = UNKNOWN |
 | 10 | 2 | Battery, `FFFF` = unavailable |
 
-Validation checks exact size/magic/protocol, known type and ID range; it does not authenticate senders or prevent replay. STATUS first becomes due about three seconds after worker startup and then ten seconds after the preceding STATUS starts, subject to queued transactions. STATUS/SOS/REPLY/GATHER expect ACK within 600 ms; QUERY expects matching REPLY within 1500 ms. All have at most three attempts with the same sequence and deterministic tag/sequence backoff. Driver-send errors also consume an attempt and remain bounded. For the [gather cue](../MVP_HARDWARE.md#lora-gather-cue--lora-集合提示), the destination tag records the request after the motor driver accepts playback.
+Validation checks exact size/magic/protocol, known type and ID range; it does not authenticate senders or prevent replay. STATUS first becomes due about three seconds after worker startup and then ten seconds after the preceding STATUS starts, subject to queued transactions. STATUS/SOS/REPLY/GATHER expect ACK within 600 ms; QUERY expects matching REPLY within 1500 ms. All have at most three attempts with the same sequence and deterministic tag/sequence backoff. Driver-send errors also consume an attempt and remain bounded. For the [gather cue](../MVP_HARDWARE.md), the destination tag records the request after the motor driver accepts playback.
 
 `exchange.c` holds one transaction; it never sleeps or calls hardware. `link.c` continues dispatching all valid packets while waiting/backing off, using the established200 ms receive window. Timeouts can have one window of scheduling delay. Other STATUS/SOS frames are reported and ACKed while a query waits. A tag can defer one query response while its current transmission completes; duplicate query retries coalesce. `history.c` retains the last16 `(tag,type,sequence)` identities; duplicates are still ACKed but do not repeat business logs. This bounded cache is not replay protection. New nonzero ACK byte5 values disambiguate message type; zero-valued legacy ACKs are accepted for rolling upgrades with weaker type matching.
 

@@ -1,6 +1,6 @@
 # MCUboot UART recovery — Team 2
 
-[中文](../zh/UART_RECOVERY.md) · [Security checkoff](FIRMWARE_SECURITY_CHECKOFF.md)
+[Security checkoff](FIRMWARE_SECURITY_CHECKOFF.md)
 
 This is an optional **MCUboot-level UART** path, separate from BLE FOTA and the ESP ROM/esptool loader. Use one counselor board for the demo. Keep its full backup, original team signing key and a valid counselor image available locally. UART recovery writes the **primary** application slot; an interrupted or invalid upload can leave no running application. The bootloader remains recoverable over UART.
 
