@@ -1,6 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* Owns BLE advertising and maintenance admission; callbacks publish lifecycle state.
- * 管理 BLE 广播与维护窗口；连接回调只发布生命周期状态。
  */
 #include <zephyr/bluetooth/bluetooth.h>
 #include <zephyr/bluetooth/conn.h>
@@ -45,8 +44,7 @@ static bool smp_registered = true;
 #endif
 
 /* Non-connectable presence advertising. Interval units are 0.625 ms; the default
- * 100 ms (max 150 ms) equals Zephyr's BT_LE_ADV_NCONN_IDENTITY used before.
- * 广播间隔单位 0.625 ms；默认值与原来的 BT_LE_ADV_NCONN_IDENTITY 相同。 */
+ * 100 ms (max 150 ms) equals Zephyr's BT_LE_ADV_NCONN_IDENTITY used before. */
 #define ADV_UNITS(ms) ((ms) * 8 / 5)
 static const struct bt_le_adv_param presence_params = BT_LE_ADV_PARAM_INIT(
 	BT_LE_ADV_OPT_USE_IDENTITY, ADV_UNITS(CONFIG_BUDDYGUARD_PRESENCE_ADV_INTERVAL_MS),
