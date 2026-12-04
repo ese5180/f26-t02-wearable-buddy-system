@@ -27,10 +27,10 @@ GPIO21 is assigned to the button in this build. If using MCUboot UART recovery, 
 
 ## Build and run
 
-Use the `codex/mvp-firmware-handoff` branch. Follow the [English setup guide](en/GETTING_STARTED.md) for the pinned Zephyr workspace and host tools. When cloning for the first time, select this branch before running `west init`. Set `BG_WS` to the West workspace and `BG_KEY` to the key it can read outside the repository. Team boards require the existing signing identity or pre-signed artifacts from the team. Keep the private signing key outside the repository, and first set `BG_T01_VERSION` and `BG_C01_VERSION` to the new versions you plan to release.
+Use the `main` branch. Follow the [English setup guide](en/GETTING_STARTED.md) for the pinned Zephyr workspace and host tools. Set `BG_WS` to the West workspace and `BG_KEY` to the key it can read outside the repository. Team boards require the existing signing identity or pre-signed artifacts from the team. Keep the private signing key outside the repository, and first set `BG_T01_VERSION` and `BG_C01_VERSION` to the new versions you plan to release.
 
 ```sh
-git switch codex/mvp-firmware-handoff
+git switch main
 
 "$BG_WS/.venv/bin/python" scripts/build.py --workspace "$BG_WS" --key "$BG_KEY" \
   --build-dir "$BG_WS/build-bg-tag1-rollcall" --role tag --tag-id 1 \
