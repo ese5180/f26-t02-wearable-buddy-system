@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Initial USB provisioning only; use BLE SMP for subsequent update tests.
-仅用于首次安装，会擦除整片 Flash；后续应用更新使用 BLE。
+Erases the whole flash; later application updates use BLE.
 """
 import argparse
 import hashlib
