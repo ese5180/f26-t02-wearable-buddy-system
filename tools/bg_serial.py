@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Read BuddyGuard logs or issue its USB-shell development commands.
-USB 命令／日志客户端；已有 monitor 时使用 --no-read，避免两个读者争抢数据。
+If a monitor is already open, use --no-read so two readers do not compete for data.
 """
 import argparse
 from pathlib import Path
