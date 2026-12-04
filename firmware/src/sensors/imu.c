@@ -1,6 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* Owns optional I2C sampling; consumers read a locked snapshot, never the sensor bus.
- * 负责可选 I2C 采样；其他模块读取加锁快照，不直接访问传感器。
  */
 #include <errno.h>
 #include <zephyr/kernel.h>
@@ -126,8 +125,7 @@ void bg_imu_capture_end(void)
 	k_mutex_unlock(&capture_lock);
 }
 
-/* Optional logic-analyzer marker: high for CONFIG_BUDDYGUARD_IMPACT_MARKER_MS per impact.
- * 可选的逻辑分析仪标记脚：每次冲击拉高一段固定时间。 */
+/* Optional logic-analyzer marker: high for CONFIG_BUDDYGUARD_IMPACT_MARKER_MS per impact. */
 #if DT_NODE_HAS_PROP(DT_PATH(zephyr_user), impact_gpios)
 static const struct gpio_dt_spec marker = GPIO_DT_SPEC_GET(DT_PATH(zephyr_user), impact_gpios);
 static void marker_off(struct k_work *work)
