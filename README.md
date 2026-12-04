@@ -72,7 +72,7 @@ Full logs and conditions: [bench validation](docs/VALIDATION.md) · [fall detect
 
 ## Build and run
 
-Set up with [Getting started](docs/en/GETTING_STARTED.md) ([中文](docs/zh/GETTING_STARTED.md)) and wire and flash with the [MVP hardware guide](docs/MVP_HARDWARE.md). Build and sign with [scripts/build.py](scripts/build.py), for example `--role tag --tag-id 1 --imu --gnss --haptics --tag-position --wifi --low-power`. Wi-Fi credentials are provisioned once per board with [tools/bg_wifi.py](tools/bg_wifi.py). Credentials and the private signing key stay outside the repository.
+Set up with [Getting started](docs/en/GETTING_STARTED.md) and wire and flash with the [MVP hardware guide](docs/MVP_HARDWARE.md). Build and sign with [scripts/build.py](scripts/build.py), for example `--role tag --tag-id 1 --imu --gnss --haptics --tag-position --wifi --low-power`. Wi-Fi credentials are provisioned once per board with [tools/bg_wifi.py](tools/bg_wifi.py). Credentials and the private signing key stay outside the repository.
 
 | Path | Contents |
 | --- | --- |
