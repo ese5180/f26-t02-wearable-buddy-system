@@ -121,7 +121,7 @@ through the local confirmation prompt.
 If the optional Saleae marker exists, it pulses for a candidate, not a confirmed
 fall. The GPS profile retains its existing D0 pin reservation.
 
-## Local confirmation / 标签确认
+## Local confirmation
 
 The accepted candidate starts a ten-second countdown with about one short motor pulse per second. A debounced Wio USER press before expiry confirms the wearer is OK and cancels the alert. Holding that same press does not generate a second event. A long press outside the confirmation window still sends manual SOS. IMU acquisition continues while classification is paused to avoid re-triggering on the motor.
 

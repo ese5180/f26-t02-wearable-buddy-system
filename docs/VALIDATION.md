@@ -1,5 +1,4 @@
-# Bench validation / 实板验证摘要
-
+# Bench validation
 
 ## Memfault OTA on T01 and fall bench, 2026-11-29/30
 
@@ -49,12 +48,12 @@ consoles; the Web page was read from the browser.
 | Check | Observed result |
 | --- | --- |
 | Pairing and SYNC | `bg_ble status`: `security=2 bonds=1`. Event subscribed, SYNC_DONE 0, roll call and gather enabled only afterwards. |
-| Maintenance | After the tag rebooted, TAG_STATE 4 showed 维护中 without an alarm; `bg maintenance 0` produced ONLINE. |
-| SOS | `bg sos` → LoRa ACK on attempt 1 → full-screen alarm and notification on the Web. POSITION_STATUS went waiting → no reply (no position responder on 1.6.6). **我知道了** sent op 4 and C01 answered ALERT_STATE seen; **已解决** sent op 5 and C01 answered resolved. |
-| Roll call | `01 03 00 00` accepted; POSITION_STATUS waiting → no reply; the tag row showed 点名：标签没回复. |
+| Maintenance | After the tag rebooted, TAG_STATE 4 showed Maintenance without an alarm; `bg maintenance 0` produced ONLINE. |
+| SOS | `bg sos` → LoRa ACK on attempt 1 → full-screen alarm and notification on the Web. POSITION_STATUS went waiting → no reply (no position responder on 1.6.6). **Got it** sent op 4 and C01 answered ALERT_STATE seen; **Resolved** sent op 5 and C01 answered resolved. |
+| Roll call | `01 03 00 00` accepted; POSITION_STATUS waiting → no reply; the tag row showed "Roll call: tag did not reply". |
 | Gather | GATHER_RESULT QUEUED → NO_ACK. The 1.6.6 board logged `queries=0`, so it never handled the request. Retest on a current tag build. |
 | Missing | `bg heartbeat off`: MISSING 9.5 s after the last heartbeat (limit 11 s). LoRa reachability reply, Missing position status no reply, notification sent. `bg heartbeat on`: RECOVERED. |
-| Link drop | `bg_ble disconnect` on C01: `web 1.2` retried `gatt.connect()` six times and each failed at once with `Bluetooth Device is no longer in range.` Chrome on macOS needs a new scan. `web 1.3` stops retrying, notifies and opens the chooser from the red bar. With `web 1.3`, an SOS sent while the page was offline appeared after the next connection marked 重连后补收, with its position status. Two minutes after a chooser scan, a second `bg_ble disconnect` reconnected on its own in about 2 s: re-subscribed, sent SYNC with boot `0x5ED2277D` and event 21, ignored the already-handled alert and returned SYNC_DONE 0. |
+| Link drop | `bg_ble disconnect` on C01: `web 1.2` retried `gatt.connect()` six times and each failed at once with `Bluetooth Device is no longer in range.` Chrome on macOS needs a new scan. `web 1.3` stops retrying, notifies and opens the chooser from the red bar. With `web 1.3`, an SOS sent while the page was offline appeared after the next connection marked "received after reconnect", with its position status. Two minutes after a chooser scan, a second `bg_ble disconnect` reconnected on its own in about 2 s: re-subscribed, sent SYNC with boot `0x5ED2277D` and event 21, ignored the already-handled alert and returned SYNC_DONE 0. |
 | Not covered | Possible Fall (no `bg fall` on 1.6.6, no IMU), real GPS fixes, motor cues. |
 
 **Memfault upload versus the Web BLE link (C01 1.6.20, on campus).** While
@@ -86,8 +85,8 @@ alert or another boot ID.
 | Check | Mocked result |
 | --- | --- |
 | Session | Two subscription attempts, SYNC with the stored cursor, controls locked until SYNC_DONE. A failed subscription disconnects instead of holding the link. |
-| Recovery | After a link drop the page reconnected without the device chooser, kept one Event listener and sent SYNC with the last boot and event IDs. A manual disconnect did not auto-reconnect; **重新连接** restored the session. A new C01 boot returned SYNC_DONE 2 and the gap banner appeared. |
-| Alerts | SOS and Possible Fall each raised the alarm and a notification. **我知道了** sent op 4 and **已解决** sent op 5 with the alert's boot ID; kind 9 updated both alerts. Missing sent a notification. Sync replays did not repeat notifications. |
+| Recovery | After a link drop the page reconnected without the device chooser, kept one Event listener and sent SYNC with the last boot and event IDs. A manual disconnect did not auto-reconnect; **Reconnect C01** restored the session. A new C01 boot returned SYNC_DONE 2 and the gap banner appeared. |
+| Alerts | SOS and Possible Fall each raised the alarm and a notification. **Got it** sent op 4 and **Resolved** sent op 5 with the alert's boot ID; kind 9 updated both alerts. Missing sent a notification. Sync replays did not repeat notifications. |
 | Status | Maintenance (TAG_STATE 4) showed without an alarm. Kind 7 and 8 showed position status and LoRa reachability on the tag row. |
 | Roll call and gather | Roll call wrote `01 03 00 00` with a fresh request ID each time. Gather wrote `01 02 01 00` and showed QUEUED then STARTED. |
 
@@ -222,15 +221,15 @@ Fleet results below were reported by Siwei Lei in the [source commit](https://gi
 
 ## Web roll call, 2026-11-22
 
-| Check / 项目 | Observed result / 实测结果 |
+| Check | Observed result |
 | --- | --- |
-| Signed firmware / 签名固件 | T01 and C01 both booted `1.6.16` and reported `confirmed=1`. Both images verify with the Team 2 public key. |
-| GNSS recovery / GPS 恢复 | T01's invalid NMEA count initially rose; after a full cold power cycle it received valid NMEA and obtained an outdoor fix. C01 also reported an outdoor fix. |
-| LoRa roll call / LoRa 点名 | On one USB-triggered roll call, T01 and C01 logged the same sequence. C01 accepted one valid fix on the first attempt. |
-| GATT and Web / 网页回传 | C01 had a live, synced BLE client and encoded a kind-5 event for T01. The other computer's map last-location time refreshed. The team subsequently confirmed the Web roll call worked. |
-| Fleet / 云端 | C01 reported a 214-byte HTTPS telemetry upload while its BLE client was connected. |
+| Signed firmware | T01 and C01 both booted `1.6.16` and reported `confirmed=1`. Both images verify with the Team 2 public key. |
+| GNSS recovery | T01's invalid NMEA count initially rose; after a full cold power cycle it received valid NMEA and obtained an outdoor fix. C01 also reported an outdoor fix. |
+| LoRa roll call | On one USB-triggered roll call, T01 and C01 logged the same sequence. C01 accepted one valid fix on the first attempt. |
+| GATT and Web | C01 had a live, synced BLE client and encoded a kind-5 event for T01. The other computer's map last-location time refreshed. The team subsequently confirmed the Web roll call worked. |
+| Fleet | C01 reported a 214-byte HTTPS telemetry upload while its BLE client was connected. |
 
-The live test used one tag. See the [hardware handoff](MVP_HARDWARE.md) for reproduction and the [README](../README.md#next-steps--后续工作) for the remaining checks.
+The live test used one tag. See the [hardware handoff](MVP_HARDWARE.md) for reproduction and the [README](../README.md) for the remaining checks.
 
 ## Course repository integration
 
@@ -259,7 +258,7 @@ C01 before/after reports supply a same-device functional comparison. Different t
 
 All six 1.5.x role/variant builds passed signature verification. Eight host tests passed; the build rejects an interval override without a fleet profile.
 
-The A/B experiment used 1.5.0 for A and 1.5.1 for B. Reproducing it from a newer branch requires explicit version values and matching role profiles. B uses `--heartbeat-seconds 15`. Existing bootloaders and runtime credentials were preserved. See the [live checkoff sequence](zh/FLEET_CHECKOFF.md) and [experiment explanation](zh/FLEET_AB_TEST.md).
+The A/B experiment used 1.5.0 for A and 1.5.1 for B. Reproducing it from a newer branch requires explicit version values and matching role profiles. B uses `--heartbeat-seconds 15`. Existing bootloaders and runtime credentials were preserved. See the [3.6 submission](submissions/3.6-fleet-management/README.md) for the checkoff sequence and the A/B experiment.
 
 ## Direct Wi-Fi fleet validation, 2026-11-08 (earlier 1.4.x run)
 
@@ -287,7 +286,7 @@ Credentials are runtime-provisioned from private local files, stored in NVS, and
 
 Current build artifact sizes: T01 1.4.3 = 966,924 B signed; C01 = 965,739 B. Corresponding file SHA-256 values: T01 `9aa1010017e6705559e4b023f33d5ae6f83cccecf5ea825378a3228efc68e3a5`, C01 `12e198aabe0c293966c4fa3c77c89fb5807d7c00a8c2e6a7b27989ae5a23cc92`. Build reports verify the team signature and record pinned dependencies and patch identity.
 
-Power telemetry still observes USB host activity only. Battery SoC, VBUS voltage and charging-state measurements are unavailable. Wi-Fi uses 2.4 GHz PSK, not PennKey enterprise authentication. See the [demo sequence](zh/FLEET_CHECKOFF.md).
+Power telemetry still observes USB host activity only. Battery SoC, VBUS voltage and charging-state measurements are unavailable. Wi-Fi uses 2.4 GHz PSK, not PennKey enterprise authentication. See the [3.6 submission](submissions/3.6-fleet-management/README.md) for the demo sequence.
 
 ## Earlier USB gateway validation, 2026-11-08
 
@@ -297,32 +296,32 @@ The 1.3.0 `--fleet` profile passed BLE installation on T01 and C01, real metrics
 
 Observed on **2026-10-31**, firmware **1.1.20**, implementation commit `0c3a612` with host-tool fixes through `c94a795`. This is a concise record of earlier hardware work; repository cleanup does not perform another hardware test.
 
-以下为此前实测摘要，本次仓库整理没有重新刷板或重做硬件测试。详细测试源码、日志及旧版本记录保留在维护者本地完整归档与 Git 历史中。
+The results below summarize earlier bench tests; this repository cleanup did not reflash boards or repeat hardware tests. Detailed test sources, logs and older version records remain in the maintainer's local archive and the Git history.
 
-| Check / 项目 | Observed result / 实测结果 |
+| Check | Observed result |
 |---|---|
-| Valid BLE FOTA / 正常更新 | T01 and C01 booted 1.1.20 and self-confirmed / 两端启动并自确认 |
-| Wrong key / 错误签名 | Full 1.3.2 upload rejected after reset; confirmed 1.1.20 retained |
-| Corrupted image / 损坏镜像 | Full 1.4.1 upload rejected; original confirmed digest retained |
-| Signed faulty code / 有效签名故障代码 | 1.2.2 booted unconfirmed, WDT reset, reverted to confirmed 1.1.20 |
-| Interrupted upload / 中断续传 | Paused at 87,258 B; primary stayed confirmed; same file resumed at that offset |
-| BLE loss / 心跳丢失 | MISSING at age 8,619 ms, LoRa QUERY/REPLY, fresh BLE produced RECOVERED |
-| Normal operation / 正常运行 | 302 s: 20/20 queries, 8/8 SOS; no unexpected reset/missing/queue drops; retries occurred |
-| IMU / 传感器 | LSM6DSO at `0x6b`, WHO_AM_I `0x6c`; real movement/still observation |
-| UART extra credit / 串口加分 | Earlier C01 1.1.19: valid signed recovery, wrong-key rejection, recovery without a working application, good-image restoration |
+| Valid BLE FOTA | T01 and C01 booted 1.1.20 and self-confirmed |
+| Wrong key | Full 1.3.2 upload rejected after reset; confirmed 1.1.20 retained |
+| Corrupted image | Full 1.4.1 upload rejected; original confirmed digest retained |
+| Signed faulty code | 1.2.2 booted unconfirmed, WDT reset, reverted to confirmed 1.1.20 |
+| Interrupted upload | Paused at 87,258 B; primary stayed confirmed; same file resumed at that offset |
+| BLE loss | MISSING at age 8,619 ms, LoRa QUERY/REPLY, fresh BLE produced RECOVERED |
+| Normal operation | 302 s: 20/20 queries, 8/8 SOS; no unexpected reset/missing/queue drops; retries occurred |
+| IMU | LSM6DSO at `0x6b`, WHO_AM_I `0x6c`; real movement/still observation |
+| UART extra credit | Earlier C01 1.1.19: valid signed recovery, wrong-key rejection, recovery without a working application, good-image restoration |
 
 The October 31 BLE run retained existing bootloaders and had no external TTL cable attached. C01 UART recovery was demonstrated earlier the same day. A successful upload alone is not evidence that MCUboot accepted an image.
 
-本轮 BLE 保留原 bootloader，未接外部 TTL；UART 结果来自同日较早的独立测试。上传成功不等于验签通过，必须检查复位后的版本、digest、active 与 confirmed。
+This BLE round kept the original bootloader with no external TTL attached; the UART results come from a separate test earlier the same day. A successful upload does not mean the signature check passed: check the version, digest, active and confirmed flags after reset.
 
-## Recorded artifacts / 已记录产物
+## Recorded artifacts
 
-| Device / 设备 | Unsigned app / 未签名应用 | Signed app / 签名应用 | Installed bootloader / 已装引导 |
+| Device | Unsigned app | Signed app | Installed bootloader |
 |---|---:|---:|---:|
 | T01, IMU enabled | 436,948 B | 437,099 B | 46,672 B |
 | C01, UART recovery | 435,748 B | 435,899 B | 63,728 B |
 
-Signed-file SHA-256 / 签名文件哈希:
+Signed-file SHA-256:
 
 ```text
 T01 cc5ccdc189f5e492e1972861cd173e8f318617d64c813edcaca886aad54549ca
@@ -331,8 +330,8 @@ C01 d6e3a736dd2fffed7b869b1a77f9f4ef9693f9c955fc88264e83287bf2135c87
 
 These identify the recorded files; a fresh build can have different hashes and sizes. Each build generates its own `buddyguard-build.json` and verifies its signed image. Private keys, full Flash backups and signed binaries stay outside Git.
 
-以上哈希识别当时产物；重新编译可能改变大小／哈希，以每次生成的构建报告为准。私钥、整片备份及签名二进制不上传。
+These hashes identify the artifacts of that run; a rebuild may change size or hash, so rely on each build's own report. Private keys, full-flash backups and signed binaries are not uploaded.
 
 Not demonstrated: an uninterrupted 30-minute run, outdoor range/power, complete three-tag concurrency, independent teammate-machine reproduction, or deliberate power loss during swap. LoRa delivery is bounded-retry communication, not a guaranteed safety channel.
 
-尚未验证：连续 30 分钟、户外距离／功耗、三标签完整并发、队友另一台电脑独立复现、交换中断电。有限重试不等于保证送达。
+Not yet verified: a continuous 30-minute run, outdoor range and power, full three-tag concurrency, independent reproduction on a teammate's computer, and power loss during an exchange. Bounded retries do not guarantee delivery.
