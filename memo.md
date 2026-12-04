@@ -1,15 +1,15 @@
-# 1.6.17 交接记录 · 基于 FIFO 的疑似跌倒检测
+# 1.6.17 handoff: FIFO-based possible-fall detection
 
-现行标签流程见 [1.6.18 摔倒确认文档](docs/FALL_DETECTION.md)。
+For the current tag flow, see the [1.6.18 fall confirmation document](docs/FALL_DETECTION.md).
 
-此分支为 MVP 固件添加了 LSM6DSO FIFO 数据采集和疑似跌倒检测的固定规则。加速度计和陀螺仪均设置为 104 Hz。它们的量程分别为 ±8 g 和 ±1000°/s。MCU 大约每 40 ms 读取一次 FIFO。FIFO 在两次读取之间存储样本，因此 MCU 可以一次读取多个样本。传感器时间戳保留样本之间的时间间隔。如果数据缺失或 FIFO 报告错误，检测器会丢弃当前候选事件并采集新的历史数据。
+This branch adds LSM6DSO FIFO acquisition and fixed rules for possible-fall detection to the MVP firmware. The accelerometer and gyroscope both run at 104 Hz, with ranges of ±8 g and ±1000°/s. The MCU reads the FIFO about every 40 ms. The FIFO stores samples between reads, so the MCU can read several at once, and the sensor timestamps keep the spacing between samples. If data is missing or the FIFO reports an error, the detector drops the current candidate and collects fresh history.
 
-检测器保留两秒的历史数据，并在冲击发生后观察三秒。加速度幅值至少达到 2.5 g 时，会启动一个候选事件。候选事件还需要满足一个支持条件：冲击前一秒内，加速度低于 0.6 g 持续至少 50 ms；或者在冲击前一秒到冲击后半秒的时间段内，旋转速度高于 150°/s 持续至少 50 ms。
+The detector keeps two seconds of history and watches for three seconds after an impact. An acceleration magnitude of at least 2.5 g starts a candidate. The candidate also needs one supporting cue: acceleration below 0.6 g for at least 50 ms in the second before the impact, or rotation above 150°/s for at least 50 ms between one second before and half a second after the impact.
 
-检测器不对冲击后的前 500 ms 进行静止检查。之后，它要求至少连续静止一秒。静止是指加速度幅值在 0.85 g 至 1.15 g 之间，且旋转速度低于 20°/s。在三秒观察期结束时，检测器接受或拒绝该候选事件。然后，它等待五秒，再启动下一个候选事件。这些设置在构建时固定，在使用过程中不会自适应调整。
+The detector skips the stillness check for the first 500 ms after the impact. After that it requires at least one second of continuous stillness: an acceleration magnitude between 0.85 g and 1.15 g and rotation below 20°/s. At the end of the three-second window it accepts or rejects the candidate, then waits five seconds before starting the next one. These settings are fixed at build time and do not adapt during use.
 
-疑似跌倒警报使用单独的 LoRa 消息和 BLE 事件。手动 SOS 按钮保持独立。学生标签和辅导员设备都需要兼容固件才能使用新警报。外部 Web 客户端仍需添加对新事件的支持。固件还添加了 USB 命令，用于显示检测器状态、保存最近的一段记录和导出样本。主机工具可以通过相同的检测代码回放这些样本。
+Possible-fall alerts use their own LoRa message and BLE event. The manual SOS button stays separate. Both the student tag and the counselor device need compatible firmware for the new alert. The external Web client still needs support for the new event. The firmware also adds USB commands to show the detector status, save the most recent recording and export samples. A host tool can replay those samples through the same detection code.
 
-两种角色的固件均可构建，主机测试也已通过。版本 1.6.17 已安装在学生标签上并得到确认。一段静止记录包含全部预期的 536 个样本，回放时没有出现跌倒候选事件或无效数据。标签被拿起、旋转并放下后，其计数器显示没有跌倒候选事件或 FIFO 错误。完整的运动记录未保存。这些检查不能证明跌倒检测的准确性。
+Firmware for both roles builds and the host tests pass. Version 1.6.17 is installed and confirmed on the student tag. A stationary recording contains all 536 expected samples, and replay shows no fall candidate or invalid data. After the tag was picked up, rotated and put down, its counters showed no fall candidates or FIFO errors. The full motion recording was not saved. These checks do not prove fall-detection accuracy.
 
-该原型无法可靠区分未固定的标签掉落和人员跌倒。还需要更多正常运动测试和受控夹具测试。辅导员设备的接收功能和 Web 显示仍需测试。实现细节和测试结果见 `docs/FALL_DETECTION.md` 和 `docs/VALIDATION.md`。
+The prototype cannot reliably tell an unsecured tag being dropped from a person falling. More normal-movement tests and controlled fixture tests are needed. The counselor device's reception and the Web display still need testing. Implementation details and test results are in `docs/FALL_DETECTION.md` and `docs/VALIDATION.md`.
