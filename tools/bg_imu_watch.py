@@ -18,7 +18,7 @@ Every fall decision on the board (POSSIBLE_FALL, NO_SUPPORTING_CUE, NOT_STILL) i
 dumped automatically: 2 s before + 3 s after the impact, checked step by step
 against the thresholds, saved as CSV (and a PNG when matplotlib exists) in
 ~/Downloads/bg-imu/.
-每次板子判定后自动导出撞前 2 s + 撞后 3 s 的原始数据，逐条对照阈值。
+After each on-board decision, exports the raw data from 2 s before to 3 s after the impact and checks it against every threshold.
 """
 import argparse
 import math
@@ -76,7 +76,7 @@ class Board:
             self.reopen()
 
     def reopen(self):
-        out("串口断开，重连中… (serial lost, reconnecting)")
+        out("Serial lost, reconnecting...")
         try:
             self.s.close()
         except Exception:
@@ -85,7 +85,7 @@ class Board:
             time.sleep(0.5)
             try:
                 self.s.open()
-                out("已重连 (reconnected)")
+                out("Reconnected")
                 return
             except (serial.SerialException, OSError):
                 continue
@@ -146,20 +146,20 @@ def analyse(rows, cfg, decision, impact_ms):
     i_imp = min(range(len(t)), key=lambda i: abs(t[i] - imp))
     L = []
     span = (t[-1] - t[0]) / 1000
-    L.append(f"{len(rows)} 个采样，{span:.1f} s，{len(rows) / max(span, 1e-3):.0f} Hz"
-             + ("" if detected else "（手动抓取，以最大 |a| 那一刻当作撞击点）"))
+    L.append(f"{len(rows)} samples, {span:.1f} s, {len(rows) / max(span, 1e-3):.0f} Hz"
+             + ("" if detected else " (manual capture: the moment of peak |a| is used as the impact)"))
 
     # 1. impact
     i_pk = max(range(len(a)), key=a.__getitem__)
     pk = a[i_pk]
     ax_, ay_, az_ = rows[i_pk][1:4]
     diff = pk - c["impact_mg"]
-    L.append(f"1 撞击   最大 |a| = {pk:.0f} mg  (ax,ay,az = {ax_},{ay_},{az_})  "
-             f"阈值 ≥ {c['impact_mg']}  {mark(diff >= 0)} "
-             + (f"超出 {diff:.0f} mg ({pk / c['impact_mg']:.2f}×)" if diff >= 0
-                else f"还差 {-diff:.0f} mg"))
+    L.append(f"1 impact   peak |a| = {pk:.0f} mg  (ax,ay,az = {ax_},{ay_},{az_})  "
+             f"threshold >= {c['impact_mg']}  {mark(diff >= 0)} "
+             + (f"over by {diff:.0f} mg ({pk / c['impact_mg']:.2f}×)" if diff >= 0
+                else f"short by {-diff:.0f} mg"))
     if max(abs(v) for r in rows for v in r[1:4]) >= 7800:
-        L.append("         注意：有轴接近 ±8 g 量程上限，真实峰值可能更大")
+        L.append("         note: an axis is near the ±8 g range limit; the real peak may be higher")
 
     # 2a. free fall in the second before impact
     lo = imp - CUE_BEFORE_MS
@@ -168,8 +168,8 @@ def analyse(rows, cfg, decision, impact_ms):
     tmin = t[min(pre, key=a.__getitem__)] - imp if pre else 0
     run_low = longest_run(t, [v < c["low_mg"] for v in a], lo, imp)
     low_ok = run_low >= c["cue_ms"]
-    L.append(f"2a 失重  撞前 1 s 最小 |a| = {amin:.0f} mg (在 {tmin:+d} ms)  "
-             f"连续 < {c['low_mg']} mg 最长 {run_low} ms  阈值 ≥ {c['cue_ms']} ms  {mark(low_ok)}")
+    L.append(f"2a free fall  min |a| in the 1 s before impact = {amin:.0f} mg (at {tmin:+d} ms)  "
+             f"longest run < {c['low_mg']} mg: {run_low} ms  threshold >= {c['cue_ms']} ms  {mark(low_ok)}")
 
     # 2b. rotation from 1 s before to 0.5 s after impact
     hi = imp + ROTATION_AFTER_MS
@@ -178,12 +178,12 @@ def analyse(rows, cfg, decision, impact_ms):
     gx_, gy_, gz_ = (round(v * DPS) for v in rows[max(win, key=w.__getitem__)][4:7]) if win else (0, 0, 0)
     run_rot = longest_run(t, [v > c["rotation_dps"] for v in w], lo, hi)
     rot_ok = run_rot >= c["cue_ms"]
-    L.append(f"2b 旋转  最大 |ω| = {wmax:.0f} °/s  (gx,gy,gz = {gx_},{gy_},{gz_} °/s)  "
-             f"连续 > {c['rotation_dps']} °/s 最长 {run_rot} ms  阈值 ≥ {c['cue_ms']} ms  {mark(rot_ok)}")
+    L.append(f"2b rotation  peak |ω| = {wmax:.0f} °/s  (gx,gy,gz = {gx_},{gy_},{gz_} °/s)  "
+             f"longest run > {c['rotation_dps']} °/s: {run_rot} ms  threshold >= {c['cue_ms']} ms  {mark(rot_ok)}")
     if c["require_cue"]:
-        L.append(f"   → 2a 或 2b 满足一个即可  {mark(low_ok or rot_ok)}")
+        L.append(f"   -> either 2a or 2b is enough  {mark(low_ok or rot_ok)}")
     else:
-        L.append("   → 测试模式：2a/2b 只记录，不要求")
+        L.append("   -> test mode: 2a/2b are logged, not required")
 
     # 3. stillness at the decision point (impact + post_ms)
     t_end = imp + c["post_ms"]
@@ -191,7 +191,7 @@ def analyse(rows, cfg, decision, impact_ms):
     still = [abs(a[i] - 1000) <= band and w[i] < c["still_dps"] for i in range(len(t))]
     idx = [i for i in range(len(t)) if imp + c["settling_ms"] <= t[i] <= t_end]
     if idx and t[idx[-1]] < t_end - 20:
-        L.append(f"3 静止   数据只到撞后 {(t[idx[-1]] - imp) / 1000:.1f} s，不够判定")
+        L.append(f"3 still   data ends {(t[idx[-1]] - imp) / 1000:.1f} s after impact, too short to decide")
     elif idx:
         j = idx[-1]
         start = None
@@ -199,22 +199,22 @@ def analyse(rows, cfg, decision, impact_ms):
             start = t[j]
             j -= 1
         dur = t[idx[-1]] - start if start is not None else 0
-        L.append(f"3 静止   判定时已连续静止 {dur / 1000:.2f} s  阈值 ≥ {c['still_ms'] / 1000:.1f} s  "
+        L.append(f"3 still   still for {dur / 1000:.2f} s at decision  threshold >= {c['still_ms'] / 1000:.1f} s  "
                  f"{mark(dur >= c['still_ms'])}")
         last = [i for i in idx if t[i] >= t_end - c["still_ms"]]
         dev = max(abs(a[i] - 1000) for i in last)
         wl = max(w[i] for i in last)
-        L.append(f"         最后 {c['still_ms'] / 1000:.0f} s 内 ||a|-1g| 最大 {dev:.0f} mg (允许 {band})  "
-                 f"{mark(dev <= band)}   |ω| 最大 {wl:.0f} °/s (允许 < {c['still_dps']})  "
+        L.append(f"         last {c['still_ms'] / 1000:.0f} s: max ||a|-1g| {dev:.0f} mg (allowed {band})  "
+                 f"{mark(dev <= band)}   max |ω| {wl:.0f} °/s (allowed < {c['still_dps']})  "
                  f"{mark(wl < c['still_dps'])}")
     # per-axis ranges, for the 3-axis view
-    for label, axes, unit, scale in (("加速度", ((1, "ax"), (2, "ay"), (3, "az")), "mg", 1),
-                                     ("角速度", ((4, "gx"), (5, "gy"), (6, "gz")), "°/s", DPS)):
+    for label, axes, unit, scale in (("acceleration", ((1, "ax"), (2, "ay"), (3, "az")), "mg", 1),
+                                     ("angular rate", ((4, "gx"), (5, "gy"), (6, "gz")), "°/s", DPS)):
         parts = []
         for k, name in axes:
             vals = [r[k] * scale for r in rows]
             parts.append(f"{name} {min(vals):.0f}…{max(vals):.0f}")
-        L.append(f"   三轴{label}范围 ({unit}): " + "   ".join(parts))
+        L.append(f"   3-axis {label} range ({unit}): " + "   ".join(parts))
     return L, t, a, w, imp, c
 
 
@@ -271,13 +271,13 @@ def dump(board, tag):
             elif "# end capture" in line:
                 deadline = 0
             elif "No available capture" in line:
-                out("板子上没有可导出的数据（还没撞过或刚开机）")
+                out("No data on the board to export (no impact yet, or it just booted)")
                 return
             elif "FALL" in line:
                 out(line)
         time.sleep(0.01)
     if not rows or not hdr:
-        out("导出失败：没收到完整数据，再试一次")
+        out("Export failed: incomplete data, try again")
         return
     decision, impact_ms = hdr[1], hdr[2]
     report, t, a, w, imp, c = analyse(rows, cfg, decision, impact_ms)
@@ -291,21 +291,21 @@ def dump(board, tag):
         for r, ai, wi in zip(rows, a, w):
             f.write(",".join(map(str, r)) + f",{ai:.0f},{wi:.1f}\n")
     out()
-    profile = "测试模式" if not dict(DEFAULTS, **cfg)["require_cue"] else "正常模式"
-    out(f"=== {tag} {datetime.now():%H:%M:%S}  {profile}  板子判定: {decision} ===")
+    profile = "test mode" if not dict(DEFAULTS, **cfg)["require_cue"] else "normal mode"
+    out(f"=== {tag} {datetime.now():%H:%M:%S}  {profile}  board decision: {decision} ===")
     if hdr[3]:
-        out(f"(撞击窗口重新开始了 {hdr[3]} 次：以最后一次撞击为准，下面的撞击时间点就是最后那次)")
+        out(f"(the impact window restarted {hdr[3]} times; the last impact counts, and the impact time below is that one)")
     for line in report:
         out(line)
     png = OUT / f"{stem}.png"
     out(f"CSV: {csv}")
     if plot(png, rows, t, a, w, imp, c):
-        out(f"图: {png}")
+        out(f"Plot: {png}")
         subprocess.run(["open", str(png)], check=False)
     out()
 
 
-LIVE = {"mode": "模式?", "errors": None, "overflows": None, "available": 1, "age": 0, "error": 0, "warned": False,
+LIVE = {"mode": "mode?", "errors": None, "overflows": None, "available": 1, "age": 0, "error": 0, "warned": False,
         "reported": 0, "report_at": 0.0}
 
 
@@ -329,7 +329,7 @@ def main():
     args = ap.parse_args()
     port = args.port or find_port(BOARDS[args.tag])
     if not port:
-        out(f"找不到 {args.tag}（USB 序列号结尾 {BOARDS[args.tag]}）。现在接着的板子：")
+        out(f"Cannot find {args.tag} (USB serial ending {BOARDS[args.tag]}). Boards connected now:")
         for p in serial.tools.list_ports.comports():
             if p.vid == 0x303A:
                 out(f"  {p.device}  serial={p.serial_number}")
@@ -337,10 +337,10 @@ def main():
     try:
         board = Board(port)
     except serial.SerialException as e:
-        out(f"打不开 {port}: {e}\n如果别的串口软件（Serial Terminal 等）开着，先关掉它。")
+        out(f"Cannot open {port}: {e}\nIf another serial program (Serial Terminal etc.) is open, close it first.")
         sys.exit(1)
-    out(f"{args.tag} 在 {port}。回车 = 抓最近几秒   n = 正常模式（测跌落用这个）   t = 轻碰演示模式（碰一下就报警）   t 2500 = 演示模式但撞击要 ≥2500 mg   v = 测电机   r = LoRa 计数   s = 版本   q = 退出")
-    out("摔完别碰它，正常模式 4 秒 / 测试模式 3 秒后板子判定（1.6.27），报告会自动出来。实时行: 加速度 mg / 角速度 dps / err=IMU 累计读取错误")
+    out(f"{args.tag} on {port}. Enter = capture the last few seconds   n = normal mode (use for drop tests)   t = tap demo mode (one tap alarms)   t 2500 = demo mode with impact >= 2500 mg   v = test motor   r = LoRa counters   s = version   q = quit")
+    out("Leave it alone after a drop: the board decides after 4 s in normal mode or 3 s in test mode (1.6.27) and the report appears automatically. Live line: acceleration mg / angular rate dps / err = total IMU read errors")
     board.send("bg status")
     time.sleep(0.3)
     board.send("bg fall test")
@@ -362,7 +362,7 @@ def main():
                 elif key.startswith("t ") and key[2:].strip().isdigit() and 1050 <= int(key[2:]) <= 7000:
                     board.send(f"bg fall test on {int(key[2:])}")
                 elif key.startswith("t "):
-                    out("用法: t 2500  (演示模式撞击阈值, 1050-7000 mg)")
+                    out("Usage: t 2500  (demo-mode impact threshold, 1050-7000 mg)")
                 elif key == "n":
                     board.send("bg fall test off")
                 elif key == "s":
@@ -375,9 +375,9 @@ def main():
             for line in board.lines():
                 pm = PROF_RE.search(line)
                 if pm:
-                    LIVE["mode"] = f"测试 ≥{pm[2]}mg" if pm[1] == "test" else "正常"
-                elif STATUS_PROF_RE.search(line) and LIVE["mode"] == "模式?":
-                    LIVE["mode"] = "测试" if "TEST" in line else "正常"
+                    LIVE["mode"] = f"test >={pm[2]}mg" if pm[1] == "test" else "normal"
+                elif STATUS_PROF_RE.search(line) and LIVE["mode"] == "mode?":
+                    LIVE["mode"] = "test" if "TEST" in line else "normal"
                 m = IMU_RE.search(line)
                 if m:
                     show_live([int(x) for x in m.groups()])
@@ -387,9 +387,9 @@ def main():
                     LIVE["available"], LIVE["age"], LIVE["error"] = int(st[1]), int(st[2]), int(st[3])
                     stale = not LIVE["available"] or LIVE["age"] > 1000
                     if stale and not LIVE["warned"]:
-                        out(f"!! IMU 没有新数据：available={st[1]} 最后一笔在 {LIVE['age']} ms 前，错误 {st[3]}。下面显示的是停住的旧值")
+                        out(f"!! No new IMU data: available={st[1]}, last sample {LIVE['age']} ms ago, errors {st[3]}. The values below are stale")
                     if not stale and LIVE["warned"]:
-                        out("IMU 恢复，数据重新开始更新")
+                        out("IMU recovered, data is updating again")
                     LIVE["warned"] = stale
                     continue
                 e = ERR_RE.search(line)
@@ -401,7 +401,7 @@ def main():
                     # One line per new error while healthy; while stuck, one summary per 10 s.
                     quiet = LIVE["warned"] and time.monotonic() - LIVE["report_at"] < 10
                     if errors > LIVE["reported"] and not quiet:
-                        out(f"IMU 读取错误 +{errors - LIVE['reported']}（累计 {errors}，溢出 {e[2]}）")
+                        out(f"IMU read errors +{errors - LIVE['reported']} (total {errors}, overflows {e[2]})")
                         LIVE["reported"], LIVE["report_at"] = errors, time.monotonic()
                     LIVE["errors"], LIVE["overflows"] = errors, int(e[2])
                     continue
@@ -415,7 +415,7 @@ def main():
                 asked, next_poll = None, 0.0
             now = time.monotonic()
             if asked and now - asked > 3:
-                out("!! 板子 3 秒没回应 bg imu（命令行卡住或重启中），先停发，等它回应")
+                out("!! The board has not answered bg imu for 3 s (shell stuck or rebooting); pausing until it answers")
                 asked, next_poll = None, now + 3
             if not asked and now >= next_poll:
                 board.send("bg imu")  # never flood the board's 256-byte shell RX buffer
@@ -424,7 +424,7 @@ def main():
     except KeyboardInterrupt:
         pass
     finally:
-        out("退出")
+        out("Quit")
         board.s.close()
 
 

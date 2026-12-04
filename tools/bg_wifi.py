@@ -2,7 +2,7 @@
 """Provision Wi-Fi and the cloud key over USB without echoing credentials.
 
 Run once per board. NVS persists the profile across Wi-Fi OTA and reboot.
-密码只从本机私有文件读取；不放入命令行参数、不输出原始串口响应。
+The password is read only from a private local file; it never goes on the command line and raw serial replies are never printed.
 """
 import argparse
 import json
