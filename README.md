@@ -1,6 +1,6 @@
 # BuddyGuard
 
-**Team 02 · Jet2Holiday** · <https://github.com/ese5180/f26-t02-wearable-buddy-system>
+**ESE 5180 IoT Venture · Fall 2026 · Team 02 · Jet2Holiday**
 
 | Team member | Email |
 | --- | --- |
@@ -9,79 +9,101 @@
 | Yunzhe Deng | <deng1@engineering.upenn.edu> |
 | Yubin Guan | <guan1@engineering.upenn.edu> |
 
-**Final report website (3.13):** <https://yunzhedeng.github.io/buddyguard-web/report/>. The counselor web client is at <https://yunzhedeng.github.io/buddyguard-web/>. The same site is also on this repo's `gh-pages` branch.
+- **Final report website** · <https://yunzhedeng.github.io/buddyguard-web/report/>
+- **Team repository** · <https://github.com/ese5180/f26-t02-wearable-buddy-system>
+- [Counselor web app](https://yunzhedeng.github.io/buddyguard-web/) · [Final pitch deck](https://docs.google.com/presentation/d/1YHVd3tJrRQizKzeByYUiNraxeLytxUMUPbQr8JNQL94/edit?usp=drive_link)
 
-BuddyGuard helps camp counselors notice when a camper falls behind, presses for help or may have fallen. Campers wear a screen-free wrist tag. The counselor carries a small gateway (C01) and sees every tag on a phone web page. Nothing in the field needs cellular or Wi-Fi. [Concept, users and rental model](docs/CONCEPT.md)
+## 3.13.9 Demo video
+
+The 2:38 demo shows the camper tag and gateway, manual SOS, a possible-fall alert, indoor roll call, and a Memfault firmware rollout. The indoor roll call shows tag replies without a GPS fix. [Watch the demo](https://yunzhedeng.github.io/buddyguard-web/report/#video) · [Download the MP4](https://yunzhedeng.github.io/buddyguard-web/report/assets/buddyguard-demo.mp4)
 
 ## What we built
 
-**Hardware.** Every board is a Seeed XIAO ESP32-S3 with a Wio-SX1262 LoRa radio. Tags add an LSM6DSO IMU, an L76K GPS, a DRV2605L haptic driver with a vibration motor, a USER button and a LiPo battery. C01 has the same radio, GPS and motor.
+BuddyGuard helps camp counselors notice when a camper falls behind, asks for help or may have fallen between headcounts. Each camper wears a screen-free tag. The counselor carries gateway C01 and uses a phone to see check-ins, alerts and the last reported location when available.
 
-**Firmware.** One Zephyr application with two roles (tag, counselor), booted by MCUboot. Only images signed with the Team 2 ECDSA P-256 key boot.
+- **Tag to C01.** BLE advertisements carry check-ins. C01 marks a tag Missing within 11 s of its last fresh check-in, queries it over 915 MHz LoRa P2P and clears the alert when check-ins resume. LoRa also carries SOS, fall alerts, roll call, gather and location replies.
+- **C01 to phone.** Encrypted, bonded BLE delivers the roster, alarms and last reported positions to the counselor web app. C01 also vibrates for SOS, Possible Fall and Missing. The trail workflow runs without Wi-Fi or cellular service.
+- **At base.** Devices use Wi-Fi and HTTPS for Memfault diagnostics and signed OTA. Both the tags and C01 run the same Zephyr application with role-specific builds and MCUboot.
 
-**How the pieces talk.**
+The tags use a XIAO ESP32-S3, Wio-SX1262, LSM6DSO IMU, L76K GNSS, DRV2605L haptics, a USER button and a rechargeable battery. C01 uses the same MCU and radio with GNSS and haptics. [System diagram](https://yunzhedeng.github.io/buddyguard-web/report/#product) · [Hardware guide](docs/MVP_HARDWARE.md)
 
-- **BLE presence.** Tags advertise a heartbeat. C01 marks a tag Missing when it stops (limit 11 s).
-- **LoRa P2P (915 MHz).** Tags send a status frame every 10 s. SOS, Possible Fall, roll call, gather and position replies are acknowledged and retried up to 3 times, with duplicate suppression.
-- **BLE to the web page.** C01 talks to the counselor's phone over an encrypted, bonded link.
-- **Wi-Fi at base only.** Boards reach Memfault over HTTPS for diagnostics and signed OTA when docked on USB or when the counselor presses **Base OTA mode**.
+Feedback from a Greater Philadelphia YMCA registrar highlighted who can see a child's location. Location stays in the local workflow and is shared on alerts or roll call. The proposed summer rental is $199 for a three-tag pilot and $649 for a standard eight-tag kit, each with one gateway. [Concept and rental model](docs/CONCEPT.md)
 
-**Features.**
+## 3.13.8 Hardware photos
 
-- **SOS.** Long press on the tag. The alert goes to C01, C01 vibrates, and the web page raises a full-screen alarm with the tag's last position.
-- **Fall detection.** The IMU runs at 104 Hz. A possible fall needs an impact of at least 2.5 g, plus free fall or fast rotation, then about 2 s of stillness after the last impact. The tag then vibrates for 10 s so the camper can cancel with the button. If not cancelled, it sends the alert and its position.
-- **Missing.** When BLE heartbeats stop, C01 checks over LoRa whether the tag still answers and asks for its position. It reports Recovered when the heartbeat returns.
-- **Roll call and gather.** Roll call asks every tag for one GPS position. Gather makes one tag vibrate.
-- **Web client.** [yunzhedeng.github.io/buddyguard-web](https://yunzhedeng.github.io/buddyguard-web/) runs in Android Chrome. It shows a map, alarms, roll call, gather, the counselor's own GPS and base OTA mode. It works offline once opened.
-- **Fleet (Memfault).** Version, metrics, reboot reasons and coredumps upload at base. One release holds an image per board, and activation by cohort decides who updates.
-- **Self-recovery.** A watchdog reboots the MCU if the LoRa, IMU or system threads stall. The firmware recovers a stuck I²C bus and keeps unsent alerts across the reset.
+The final prototypes are three camper tags on black straps and C01 on a blue strap, each in a 3D-printed case. [See the hardware gallery](https://yunzhedeng.github.io/buddyguard-web/report/#photos)
 
-## Demo versions
+## Requirement scorecard
 
-| Item | Version |
+The report records five software, four hardware and five security checks. The core Missing tests exercised one tag at a time, and outdoor GNSS validation covered T01 and C01. A continuous three-tag run, field range and the 10-hour battery target remain open. [Scorecard](https://yunzhedeng.github.io/buddyguard-web/report/#scorecard) · [Bench data and test conditions](docs/VALIDATION.md)
+
+## 3.13.2 Software requirements
+
+| Requirement | What the test showed |
 | --- | --- |
-| C01, T01, T02 firmware | `1.6.27` (T01 updated from `1.6.23` by Memfault Wi-Fi OTA on 2026-11-30) |
-| Web client | `web 1.7` (English) |
-| OTA demo build | `1.6.28`: signed images for C01, T01 and T02, not yet released. Its one change: the fall decision waits 1 s longer for a bouncing landing. |
+| **SRS-01 · BLE check-ins** | C01 raised Missing in 8.6–9.98 s against an 11 s limit. LoRa reached the tag and BLE recovery worked in all four runs. No false alerts in a separate 196 s run. |
+| **SRS-02 · Possible fall** | The tag checks for impact, supporting motion and stillness, then vibrates for 10 s. Replay detected 6 of 6 drops and flagged 0 of 23 handling events. USER cancelled 4 of 4 prompts. Timeout sent 3 of 3 alerts. |
+| **SRS-03 · Roll call** | A fresh outdoor T01 fix moved its map marker on the first try. An absent tag stopped after three LoRa transmissions and kept its previous marker. |
+| **SRS-04 · Impact-to-SOS experiment** | Saleae measured a 50.04 ms D0 pulse and C01 acknowledged SOS within 165–332 ms. This experiment preceded the final fall detector. |
+| **SRS-05 · Low-power profile** | Average tag current at 3.3 V fell from 74.88 to 63.24 mA, a 15.5% reduction. All five behavior and power checks passed. |
 
-## Demo flow
+[Fall detection design](docs/FALL_DETECTION.md) · [Closed-loop pass tests and captures](docs/closed-loop/README.md)
 
-1. Open the web page on the phone and press **Connect C01**. The tags show **Online**.
-2. **SOS.** Long-press USER on a tag. C01 vibrates and the page shows the alarm. **Got it** and **Resolved** are sent back to C01.
-3. **Fall.** Drop the tag, or press **Simulate fall (F)** on the page. The tag vibrates for 10 s; press USER to cancel, or wait for the alarm and position.
-4. **Missing.** Switch a tag off. It turns Missing within 11 s, C01 queries it over LoRa, and it shows Recovered when it is back on.
-5. **Roll call and gather** from the page.
-6. **OTA.** Create Memfault release `1.6.28` with the three signed images and activate it, then press **Base OTA mode**. The boards download over Wi-Fi, verify the signature, reboot and report `1.6.28`.
+## 3.13.3 Hardware requirements
 
-## Tests completed
+| Requirement | What the test showed |
+| --- | --- |
+| **HRS-01 · BLE and LoRa** | Wio-SX1262 returned sync word `0x1424` over SPI. The bench received all 20 queries and 8 SOS frames in a 302 s run. |
+| **HRS-02 · IMU** | LSM6DSO samples averaged 104.17 Hz from sensor timestamps. The handling run returned 20,020 paired samples with zero FIFO errors. |
+| **HRS-03 · GNSS** | C01 parsed 505 valid NMEA messages and zero invalid messages over UART. T01 and C01 obtained outdoor fixes. |
+| **HRS-04 · Gateway haptics** | Bench operator felt four separate pulses from four queued alerts. No driver errors or resets occurred. |
 
-| Date | What was tested | Result |
-| --- | --- | --- |
-| 2026-11-30 | Memfault Wi-Fi OTA on T01 over AirPennNet-Device | `1.6.23` → `1.6.27` downloaded, signature-checked, rebooted and confirmed; Memfault shows "On Target Version" |
-| 2026-11-29 | Memfault Wi-Fi OTA on C01, one release for all boards | `1.6.20` → `1.6.22` downloaded, swapped and confirmed |
-| 2026-11-29/30 | Base OTA mode button | Opened Wi-Fi on C01 and, over LoRa, on T02 (11-29) and T01 (11-30) |
-| 2026-11-29 | Web ↔ C01, live | Encrypted pairing and sync. SOS alarm with seen/resolved. Missing after 9.5 s (limit 11 s) with LoRa reachability and recovery. Roll call. Alerts sent while the page was offline appeared after reconnect. |
-| 2026-11-29 | Live fall on T02 | The fall alarm reached the web page through C01. On `1.6.27` the logs show the 10 s countdown, the LoRa alert and the position (no GPS fix indoors). |
-| 2026-11-29 | Fall classifier on the bench | About 70 IMU captures of drops, taps, shakes and pick-ups, replayed through the firmware detector. `1.6.26` caught 2 of 6 drops. With `1.6.27` + `1.6.28` the replay catches 6 of 6 drops (2.9–9.4 g) and none of 23 taps, shakes or pick-ups (1.2–2.1 g) in the normal profile. |
-| 2026-11-29 | Fall confirmation on T01 (`1.6.18`) | Button cancel 4 of 4. Timeout sent Possible Fall 3 of 3. Long-press SOS sent. |
-| 2026-11-29 | C01 haptics and LoRa retries (`1.6.19`) | Four queued motor cues felt. A query to an absent tag stopped after 3 attempts. |
-| 2026-11-22 | Web roll call with GPS | Tag position updated on the map |
-| 2026-11-11 | Power (PPK2, tag) | 63.2 mA average at 80 MHz, 15.5 % less than at 240 MHz |
-| 2026-11-08 | Fleet diagnostics and A/B cohort rollout | Metrics, reboot reasons and symbolized coredumps in Memfault. A release reached only its target cohort. |
-| Every build | Host tests and browser tests | Detector, FIFO and protocol tests pass under UBSan. The web suite (9 groups, mock C01) passes. |
+## Security requirements
 
-Full logs and conditions: [bench validation](docs/VALIDATION.md) · [fall detection design](docs/FALL_DETECTION.md) · [closed-loop tests](docs/closed-loop/README.md)
+| Requirement | What the test showed |
+| --- | --- |
+| **SEC 01 · Signed firmware** | MCUboot rejected wrong-key and corrupted images. A signed image that crashed before confirmation rolled back. |
+| **SEC 02 · Counselor BLE link** | GATT requires encryption. C01 reported security level 2 with the phone bonded, and the bond survived an update. |
+| **SEC 03 · Cloud metrics** | The 13 reviewed metric keys carry device health data. Names, positions and Wi-Fi credentials stay out of the metrics, and the private key stays out of Git. |
+| **SEC 04 · Duplicate alerts** | C01 acknowledged retransmissions with the same sequence number and delivered one alert per event. |
+| **SEC 05 · HTTPS** | Telemetry and OTA completed over HTTPS with certificate and hostname validation configured. Testing against an untrusted certificate remains open. |
 
-## Build and run
+The BuddyGuard LoRa link carries frames in plaintext. Per-kit authentication and encryption remain future work. [Firmware security checks](docs/en/FIRMWARE_SECURITY_CHECKOFF.md)
 
-Set up with [Getting started](docs/en/GETTING_STARTED.md) and wire and flash with the [MVP hardware guide](docs/MVP_HARDWARE.md). Build and sign with [scripts/build.py](scripts/build.py), for example `--role tag --tag-id 1 --imu --gnss --haptics --tag-position --wifi --low-power`. Wi-Fi credentials are provisioned once per board with [tools/bg_wifi.py](tools/bg_wifi.py). Credentials and the private signing key stay outside the repository.
+## Fleet management with Memfault
+
+Devices report firmware version, health metrics, reboot reasons and coredumps at base. A Memfault release holds signed images for the relevant hardware variants. Cohort activation controls which devices receive them.
+
+The earlier bench run confirmed T01's `1.6.23` to `1.6.27` Wi-Fi OTA and C01's boot into `1.6.22`. The final demo shows the `1.6.30` release and Memfault reporting that version on T02 and T03. The serial excerpt in the video is a separate T02 test of `1.6.29`. [Fleet guide](docs/en/FLEET_MANAGEMENT.md) · [Memfault evidence](https://yunzhedeng.github.io/buddyguard-web/report/#fleet)
+
+## 3.13.4 What went well
+
+The local BLE and LoRa links kept the alert path independent of camp internet. Signed images and rollback were in place before cloud OTA. Testing fall captures against the same C detector used on the tag made threshold changes quick to verify. Web Bluetooth let one phone replace the planned gateway LCD.
+
+## 3.13.5 What didn't go well
+
+BLE and HTTPS competed for ESP32-S3 memory, so we disconnect the phone during base updates. The tag still drew about 63 mA against a 32 mA budget. Indoor GPS and the last tag's assembly limited location tests. Most integration runs used one tag and one gateway.
+
+## 3.13.6 If we did it again
+
+Measure current on the first prototype and assemble the wearable cases earlier. Test SOS, Missing and roll call outdoors with all three tags before expanding fall detection. Write a pass test for each requirement before implementing it.
+
+## 3.13.7 Would we change the design?
+
+Keep LoRa P2P and add per-kit authenticated encryption. Move tag updates to a dock or gateway so tags can spend less time awake. Wire the IMU interrupt for wake-on-motion and keep the vibration motor for screen-free feedback. Test kit sizes and alert details with camp directors and counselors.
+
+## 3.13.10 Source code
 
 | Path | Contents |
 | --- | --- |
-| [firmware/](firmware/) | Zephyr application and MCUboot configuration ([source map](firmware/README.md)) |
+| [firmware/](firmware/) | Tag and gateway firmware, MCUboot config and board overlays ([source map](firmware/README.md)) |
 | [web/](web/) | Counselor web client |
-| [scripts/](scripts/), [tools/](tools/) | Build, provisioning, serial console, fleet tools |
-| [tests/](tests/) | Host tests and browser tests |
-| [docs/](docs/) | Concept, validation, guides and course submissions ([index](docs/README.md), [project log](docs/PROJECT_LOG.md)) |
+| [scripts/](scripts/) and [tools/](tools/) | Build, sign, flash, provision and inspect devices |
+| [tests/](tests/) | Firmware host tests and web client tests |
+| [docs/](docs/) | Setup, validation, concept and earlier submissions |
 
-Earlier course submissions: [3.6 Fleet Management](docs/submissions/3.6-fleet-management/README.md) · [3.7 Closing the Loop](docs/closed-loop/README.md)
+Start with the [setup guide](docs/en/GETTING_STARTED.md) and [hardware guide](docs/MVP_HARDWARE.md). Build and sign with [scripts/build.py](scripts/build.py). Provision Wi-Fi separately with [tools/bg_wifi.py](tools/bg_wifi.py). [Fleet management submission](docs/submissions/3.6-fleet-management/README.md) · [Closing the Loop submission](docs/closed-loop/README.md)
+
+## 3.13.11 AI disclosure
+
+We used Claude and OpenAI Codex for firmware, scripts, web development, test tooling, documentation and presentation materials. The team set the requirements, assembled the hardware, ran the physical tests, spoke to stakeholders and made the design decisions. Instrument captures, device logs and tests support the results. [Full disclosure](https://yunzhedeng.github.io/buddyguard-web/report/#ai)
