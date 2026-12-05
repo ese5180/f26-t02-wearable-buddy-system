@@ -248,7 +248,7 @@ footer a { color: var(--white); }
         <a class="btn primary" href="#video">Watch the demo</a>
         <a class="btn" href="app/">Try the counselor app</a>
         <a class="btn" href="https://github.com/ese5180/f26-t02-wearable-buddy-system">Source code</a>
-        <a class="btn" href="https://docs.google.com/presentation/d/1YHVd3tJrRQizKzeByYUiNraxeLytxUMUPbQr8JNQL94/edit?usp=drive_link">Pitch deck</a>
+        <a class="btn" href="https://docs.google.com/presentation/d/1YHVd3tJrRQizKzeByYUiNraxeLytxUMUPbQr8JNQL94/edit?usp=drive_link">Pitch deck (Penn Engineering sign-in)</a>
       </div>
       <p class="site-url">Report URL: https://ese5180.github.io/f26-t02-wearable-buddy-system/</p>
     </div>
@@ -291,11 +291,13 @@ footer a { color: var(--white); }
     <!-- ===================== 3.13.9 VIDEO ===================== -->
     <section id="video">
       <h2><span class="n">3.13.9</span>Demo video</h2>
-      <p>A walk through BuddyGuard in under five minutes: what it is for, the tags and gateway doing their jobs (SOS, a possible fall, a missing tag, roll call), and Memfault fleet management with a signed over-the-air update.</p>
-      <div class="video" id="video-frame" data-src="">
-        <img src="assets/photo-in-use.jpg" alt="" width="1050" height="1400">
-        <p class="wait">The demo video will be linked here.</p>
+      <p>In 2 minutes and 38 seconds, we show the wearable tag and counselor gateway, a button-triggered SOS, a possible-fall alert, indoor roll call, and firmware rollout and diagnostics in Memfault.</p>
+      <div class="video">
+        <video controls playsinline preload="metadata" poster="assets/demo-poster.jpg" aria-label="BuddyGuard prototype demonstration">
+          <source src="assets/buddyguard-demo.mp4" type="video/mp4">
+        </video>
       </div>
+      <p><a href="assets/buddyguard-demo.mp4">Download the demo video (MP4)</a></p>
     </section>
 
     <!-- ===================== PRODUCT ===================== -->
@@ -399,13 +401,13 @@ footer a { color: var(--white); }
       </div>
 
       <h3>The business</h3>
-      <p>Camps rent a kit for the summer instead of buying it. A paid pilot is $199 for 3 tags and a gateway. The standard kit is $649 a summer for 8 tags and a gateway, or $599 a summer when a camp books three summers.</p>
+      <p>Camps rent a kit for the summer instead of buying it. A paid pilot is $199 for 3 tags and a gateway. The standard kit is $649 a summer for 8 tags and a gateway. Operators reserving three or more standard kits in advance pay $599 per kit per summer.</p>
       <div class="money">
         <div><b>$96M</b><span>U.S. market, high case: 20,000 camps × 8 kits × $599</span></div>
         <div><b>$1.06M</b><span>Northeast: 884 accredited camps × 2 kits × $599</span></div>
         <div><b>$64,900</b><span>Year 1 target: 25 camps × 4 kits × $649</span></div>
       </div>
-      <p>The hardware for one kit costs about $450. Each rental costs about $90 in maintenance plus $40 a year in software and cloud, so one summer of rent pays back a kit. Our plan grows to 40 camps ($104K) in year 2 and 60 camps ($156K) in year 3. Campminder tracks attendance, Garmin Bounce 2 needs an LTE plan per child, and Nelos needs a phone per user. None of them alerts a counselor without a phone or a cell signal. More detail is in the <a href="https://docs.google.com/presentation/d/1YHVd3tJrRQizKzeByYUiNraxeLytxUMUPbQr8JNQL94/edit?usp=drive_link">pitch deck</a> and the <a href="https://github.com/ese5180/f26-t02-wearable-buddy-system/blob/main/docs/CONCEPT.md">concept document</a>.</p>
+      <p>Our model assumes a $650 finished kit, $90 in turnaround, loss, repair and support per paid rental, and $40 in annual cloud costs per owned kit. At $649 and 75% summer utilization, the estimated payback is 1.71 years, excluding company overhead. The market figures above are pitch scenarios, not booked demand. See the <a href="https://github.com/ese5180/f26-t02-wearable-buddy-system/blob/main/docs/CONCEPT.md#385-financial-model">quarterly rental model</a> for assumptions and the cloud-cost sensitivity.</p>
     </section>
 
     <!-- ===================== 3.13.8 PHOTOS ===================== -->
@@ -452,7 +454,7 @@ footer a { color: var(--white); }
         <p>We set the final requirements to the MVP we built, so a few are narrower than in <a href="https://github.com/ese5180/f26-t02-wearable-buddy-system/blob/main/docs/CONCEPT.md">CONCEPT.md</a>:</p>
         <ul>
           <li>SRS-01 is tested one tag at a time. A 30-minute run with three tags is future work.</li>
-          <li>SRS-03 covers a fresh fix and no reply. A separate "replied without a fix" state is future work.</li>
+          <li>SRS-03 covers a fresh fix and no reply in the measured runs below. The final video separately shows an indoor reply with no valid fix.</li>
           <li>HRS-03 covers T01 and C01. T03, built last, still needs its GPS link reworked.</li>
           <li>SEC 02 covers the link to the counselor's phone. We encrypted a LoRa link in our Lab 2 security work on the STM32WL (NUCLEO-WL55JC), but that code is not yet ported to the BuddyGuard tags, so LoRa frames between tags and C01 are still sent in the clear.</li>
           <li>SEC 04 covers retransmitted frames. Rejecting a forged frame needs message authentication, which is future work.</li>
@@ -627,7 +629,7 @@ footer a { color: var(--white); }
         <div class="cols">
           <div>
             <h4>How we tested</h4>
-            <p>The firmware counts valid and invalid NMEA sentences and bytes received, and <code>bg status</code> prints them. We read those counters on the bench, then took both units outside on November 22 for fixes and a roll call.</p>
+            <p>The firmware counts valid and invalid NMEA sentences and bytes received, and <code>bg gnss</code> prints them. We read those counters on the bench, then took both units outside on November 22 for fixes and a roll call.</p>
           </div>
           <div>
             <h4>Result</h4>
@@ -675,6 +677,7 @@ footer a { color: var(--white); }
         <li>On November 29, C01 downloaded 973,787 bytes, swapped to 1.6.22 and confirmed the new image.</li>
         <li>An A/B rollout on November 8 sent release 1.5.1 only to the fast-reporting cohort. C01 updated and T01 stayed on 1.5.0 as intended.</li>
         <li>Deliberate asserts on both roles produced symbolized coredumps in the cloud.</li>
+        <li>The final video shows the 1.6.30 release and T02 and T03 reporting that version. The serial excerpt is a separate 1.6.29 test on T02. See the <a href="https://github.com/ese5180/f26-t02-wearable-buddy-system/blob/main/docs/submissions/3.13-final-report/OTA-BUILD-RECORD.md">build profiles and signed payload hashes</a>.</li>
       </ul>
       <figure><img src="assets/shot-memfault-devices.png" width="2144" height="496" loading="lazy" alt="Memfault device list: BG-C01 in cohort ab-b-fast on 1.6.27, BG-T02 in default on 1.6.27, BG-T01 in ab-a-control on 1.5.2"><figcaption>Memfault device list during the November 29 session: C01 and T02 on 1.6.27. T01 still shows 1.5.2 from its last report 20 days earlier: it had no Wi-Fi profile until we provisioned it, and it updated over Wi-Fi the next day.</figcaption></figure>
       <figure class="shot-narrow"><img src="assets/shot-memfault-release.png" width="946" height="1540" loading="lazy" alt="Memfault release 1.6.27, active for cohorts ab-a-control and default, with the payload t01-1.6.27.signed.bin"><figcaption>Release 1.6.27, active for T01's cohort, carrying the signed T01 image.</figcaption></figure>
@@ -744,6 +747,7 @@ footer a { color: var(--white); }
         </table>
       </div>
       <p>To build a tag: <code>scripts/build.py --role tag --tag-id 1 --imu --gnss --haptics --tag-position --wifi --low-power</code>. Setup steps are in <a href="https://github.com/ese5180/f26-t02-wearable-buddy-system/blob/main/docs/en/GETTING_STARTED.md">Getting started</a>.</p>
+      <p><b>Third-party dependencies.</b> Firmware uses <a href="https://github.com/zephyrproject-rtos/zephyr">Zephyr</a>, <a href="https://github.com/mcu-tools/mcuboot">MCUboot</a> and the <a href="https://github.com/memfault/memfault-firmware-sdk">Memfault Firmware SDK</a>. The app uses <a href="https://leafletjs.com/">Leaflet 1.9.4</a> and <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>. Host tools use <a href="https://pypi.org/project/smpclient/">smpclient</a>, <a href="https://github.com/pyserial/pyserial">pySerial</a> and <a href="https://playwright.dev/python/">Playwright</a>. This report uses <a href="https://github.com/RedHatOfficial/Overpass">Overpass</a>.</p>
     </section>
 
     <!-- ===================== 3.13.11 ===================== -->
@@ -770,16 +774,6 @@ footer a { color: var(--white); }
 </footer>
 
 <script>
-// Demo video: put a YouTube or Google Drive link in data-src on #video-frame.
-(function () {
-  var box = document.getElementById("video-frame");
-  var src = (box.getAttribute("data-src") || "").trim();
-  if (!src) return;
-  var m = src.match(/(?:youtu\.be\/|v=|embed\/)([\w-]{11})/);
-  var d = src.match(/drive\.google\.com\/file\/d\/([^/]+)/);
-  var url = m ? "https://www.youtube-nocookie.com/embed/" + m[1] : d ? "https://drive.google.com/file/d/" + d[1] + "/preview" : src;
-  box.innerHTML = '<iframe src="' + url + '" title="BuddyGuard demo video" allow="accelerometer; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>';
-})();
 // Mark the current section on the trail.
 (function () {
   var links = Array.prototype.slice.call(document.querySelectorAll(".trail a"));
